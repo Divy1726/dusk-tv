@@ -6,6 +6,14 @@ A live TV player for Fire TV and Android TV. Browse by category, preview a chann
 
 ![Dusk TV with the News group, favourites and a muted live preview](docs/guide.png)
 
+## Dusk Home 2.0
+
+[**Download Dusk Home 2.0 for Fire TV**](https://github.com/Divy1726/dusk-tv/raw/main/apk/DuskHome-2.0.apk) · [Setup and controls](home/README.md) · [SHA-256](apk/SHA256SUMS)
+
+The optional launcher puts YouTube, Channels and Settings on one screen. Install both APKs to open Dusk TV from Channels. Select the pencil and press **Down → Personalise** to change the wallpaper, tint, motion and widgets.
+
+![Dusk Home with Alpine Glow, a clock, weather and three glass cards](docs/home.png)
+
 ## Compatibility
 
 | Device | Support |
