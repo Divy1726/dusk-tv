@@ -16,3 +16,9 @@ Open Dusk TV from Apps. If you use the companion Dusk Home, choose Channels.
 
 Max selects the highest supported video height up to 1080p. Menu → Quality toggles adaptive Auto. The label updates as playback starts.
 
+
+## Language filter
+
+Use Menu → Languages in Dusk TV, or the pencil → Dusk TV languages in Dusk Home. Toggle each selection with OK. Press Right, then OK to apply across the guide. All languages restores the full catalogue.
+
+![Dusk language selection](languages.png)

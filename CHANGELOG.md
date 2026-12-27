@@ -1,5 +1,11 @@
 # Changes
 
+## Dusk TV 2.0 and Dusk Home 2.1
+
+- The directory contains 748 unique channel rows and 628 alternate URLs for automatic failover. Video samples were decoded and playlist progression checked during preparation. Availability can change.
+- Added a shared language picker, normalised search, Sony SAB on-demand shortcuts and optional daily directory checks.
+- Added a Dusk Home settings shortcut for language selection. Existing remote shortcuts remain available.
+
 ## Dusk Home 2.0
 
 - Added the companion launcher with eight scenes, custom JPG support, four glass tints and optional motion.

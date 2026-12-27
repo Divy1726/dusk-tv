@@ -36,22 +36,25 @@ public class TV extends Activity {
  FrameLayout frame;
  ExoPlayer player;
  float ratio=16f/9;
+ static final Pattern SEP=Pattern.compile("[^\\p{L}\\p{M}\\p{N}]"), QUALITY=Pattern.compile("\\((\\d+p)\\)"), LOGOID=Pattern.compile("[a-zA-Z0-9_-]*"), SPLIT=Pattern.compile("\\|");
  static class Station{
   String id,name,category,url,quality,initials,logo;
-  String decoded="";
+  String decoded="",searchKey;
+  String[] feeds,langs;
   int number;
   boolean guj;
   Station(String h,String u,int n){
-   url=u;number=n;logo=field(h,"dusk-logo");
+   url=u;number=n;String alt=field(h,"dusk-backup");feeds=alt.isEmpty()?new String[]{u}:SPLIT.split(u+"|"+alt);logo=field(h,"dusk-logo");
    category=field(h,"group-title");if(category.equals("Undefined")||category.isEmpty())category="Other";
    String title=h.substring(h.indexOf(",")+1).trim();
    int k=title.indexOf(" (");name=k>0?title.substring(0,k):title;
-   Matcher m=Pattern.compile("\\((\\d+p)\\)").matcher(title);
+   searchKey=normal(name);
+   Matcher m=QUALITY.matcher(title);
    quality=m.find()?m.group(1):"";
    id=field(h,"tvg-id");if(id.isEmpty())id=name;
-   guj=h.contains("dusk-gujarati=\"1\"");
-   String[] words=name.split(" +");
-   initials=(words.length>1?words[0].substring(0,1)+words[1].substring(0,1):name.substring(0,Math.min(2,name.length()))).toUpperCase(Locale.ROOT);
+   langs=field(h,"dusk-languages").split(";");guj=Arrays.asList(langs).contains(G);
+   String[] words=name.split(" ",2);
+   initials=(words.length>1?words[0].substring(0,1)+words[1].trim().substring(0,1):name.substring(0,Math.min(2,name.length()))).toUpperCase(Locale.ROOT);
   }
   static String field(String h,String key){
    int i=h.indexOf(key+"=\"");if(i<0)return "";
@@ -72,17 +75,9 @@ public class TV extends Activity {
   surface=new SurfaceView(this);frame.addView(surface,new FrameLayout.LayoutParams(1,1));
   screen=new Screen();frame.addView(screen);setContentView(frame);
   frame.addOnLayoutChangeListener((v,l,t,r,bt,ol,ot,or,ob)->resize());
-  try(BufferedReader br=new BufferedReader(new InputStreamReader(getAssets().open("india.m3u"),"UTF-8"))){
-   String line,h=null;
-   while((line=br.readLine())!=null){
-    if(line.startsWith("#EXTINF:"))h=line;
-    else if(h!=null&&line.startsWith("http")){
-     Station st=new Station(h,line.trim(),all.size()+1);h=null;
-     if(ids.containsKey(st.id))st.id+="~"+st.name;
-     ids.put(st.id,st);all.add(st);
-    }
-   }
-  }catch(Exception e){toast("Could not read playlist");}
+  if(!prefs.contains("languages"))languages.addAll(Arrays.asList("Gujarati","Hindi","English"));else languages.addAll(read("languages"));
+  directory();
+  if(LANG.equals(getIntent().getAction())&&b==null)handler.post(this::showLanguages);
   for(String s:first)if(!sort.contains(s))sort.add(s);
   for(Station st:all)if(!sort.contains(st.category))sort.add(st.category);
   group=prefs.getString("start","News");
@@ -98,26 +93,72 @@ public class TV extends Activity {
   lp.leftMargin=Math.round((full?0:688)*sx+(w-dw)/2);lp.topMargin=Math.round((full?0:128)*sy+(h-dh)/2);
   surface.setLayoutParams(lp);
  }
+ static final String LANG="in.div.tv.LANGUAGES";
+ final LinkedHashSet<String> languages=new LinkedHashSet<>();
+ boolean accepts(Station st){
+  if(languages.isEmpty())return true;
+  for(String l:st.langs)if(languages.contains(l))return true;
+  return false;
+ }
+ void showLanguages(){
+  if(full)browse();
+  String key=current==null?null:current.id;
+  TreeSet<String> sorted=new TreeSet<>();
+  for(Station st:all)Collections.addAll(sorted,st.langs);
+  ArrayList<String> options=new ArrayList<>(Arrays.asList("Gujarati","Hindi","English"));
+  sorted.removeAll(options);options.addAll(sorted);
+  boolean[] checked=new boolean[options.size()];
+  for(int i=0;i<checked.length;i++)checked[i]=languages.isEmpty()||languages.contains(options.get(i));
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Languages   /   Right to apply")
+    .setMultiChoiceItems(options.toArray(new String[0]),checked,(d,i,on)->checked[i]=on)
+    .setPositiveButton("Apply",null)
+    .setNeutralButton("All languages",(d,i)->{languages.clear();applyLanguages(key);})
+    .setNegativeButton("Cancel",null).create();
+  dialog.show();dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff101a2b));
+  dialog.getButton(-1).setOnClickListener(v->{
+   LinkedHashSet<String> chosen=new LinkedHashSet<>();
+   for(int i=0;i<checked.length;i++)if(checked[i])chosen.add(options.get(i));
+   if(chosen.isEmpty()){toast("Choose at least one language");return;}
+   languages.clear();if(chosen.size()<options.size())languages.addAll(chosen);
+   dialog.dismiss();applyLanguages(key);
+  });
+  dialog.getListView().setOnKeyListener((view,k,e)->{
+   if(k==KeyEvent.KEYCODE_DPAD_RIGHT){dialog.getButton(-1).requestFocus();return true;}
+   return false;
+  });
+  dialog.getListView().requestFocus();
+ }
+ void applyLanguages(String key){
+  write("languages",new ArrayList<>(languages));rail=false;
+  if(group.equals(S))group=A;
+  rebuild(key);toast(languages.isEmpty()?"All languages":TextUtils.join(" · ",languages));
+ }
+ protected void onNewIntent(Intent intent){
+  super.onNewIntent(intent);if(LANG.equals(intent.getAction()))handler.post(this::showLanguages);
+ }
  void count(String s){counts.put(s,counts.getOrDefault(s,0)+1);}
  void rebuild(String id){
   counts.clear();groups.clear();groups.add(S);
   HashSet<String> blocked=new HashSet<>(hidden);
   for(Station st:all){
+   if(!accepts(st))continue;
    if(blocked.contains(st.id)){count(H);continue;}
    count(A);count(st.category);if(st.guj)count(G);
    if(favs.contains(st.id))count(F);if(recent.contains(st.id))count(R);
   }
   for(String s:sort)if(!off.contains(s)&&(counts.containsKey(s)||s.equals(F)||s.equals(R)||s.equals(A)))groups.add(s);
-  if(!hidden.isEmpty())groups.add(H);
+  if(counts.containsKey(H))groups.add(H);
   if(!groups.contains(group))group=A;
   if(group.equals(S)&&query.isEmpty())group=A;
+  String needle=normal(query);
   rows.clear();pos=0;
   if(group.equals(F)||group.equals(R)){
-   for(String key:group.equals(F)?favs:recent)if(ids.containsKey(key)&&!blocked.contains(key))rows.add(ids.get(key));
+   for(String key:group.equals(F)?favs:recent)if(ids.containsKey(key)&&accepts(ids.get(key))&&!blocked.contains(key))rows.add(ids.get(key));
   }else{
    for(Station st:all){
+    if(!accepts(st))continue;
     boolean hide=blocked.contains(st.id);
-    if(group.equals(H)?hide:!hide&&(group.equals(A)||st.category.equals(group)||group.equals(G)&&st.guj||group.equals(S)&&st.name.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT))))rows.add(st);
+    if(group.equals(H)?hide:!hide&&(group.equals(A)||st.category.equals(group)||group.equals(G)&&st.guj||group.equals(S)&&st.searchKey.contains(needle)))rows.add(st);
    }
    for(int i=priority.size()-1;i>=0;i--){Station s=ids.get(priority.get(i));if(rows.remove(s))rows.add(0,s);}
   }
@@ -202,17 +243,17 @@ public class TV extends Activity {
      if(playing==null)return;
      if(state==Player.STATE_READY){msg="";failed=false;remember();}
      if(state==Player.STATE_BUFFERING)msg="Connecting…";
-     if(state==Player.STATE_ENDED){msg="Stream ended";failed=true;}
+     if(state==Player.STATE_ENDED)nextSource();
      screen.invalidate();
     }
-    public void onPlayerError(PlaybackException e){failed=true;msg="Stream unavailable";screen.invalidate();}
+    public void onPlayerError(PlaybackException e){nextSource();}
    });
   }
   player.setVolume(full||!muted?1:0);
   if(playing==current&&!retry){if(full&&!failed&&player.getPlaybackState()==Player.STATE_READY)remember();return;}
-  failed=false;paused=false;playing=current;msg="Connecting…";
+  failed=false;paused=false;playing=current;source=0;msg="Connecting…";
   try{
-   player.setMediaItem(MediaItem.fromUri(current.url));applyQuality();player.prepare();player.play();
+   player.setMediaItem(new MediaItem.Builder().setUri(current.url).setMimeType(MimeTypes.APPLICATION_M3U8).build());applyQuality();player.prepare();player.play();
   }catch(Exception ex){msg="Stream unavailable";failed=true;}
   screen.invalidate();
  }
@@ -243,10 +284,103 @@ public class TV extends Activity {
   if(s.equals(S)){search();return;}
   group=s;rail=false;rebuild(null);if(rows.isEmpty())rail=true;
  }
+ static String normal(String s){
+  return SEP.matcher(s.toLowerCase(Locale.ROOT).replace("&","and").replace("+","plus")).replaceAll("");
+ }
+ void findChannel(String input){
+  String q=normal(input);
+  if((languages.isEmpty()||languages.contains("Hindi"))&&q.matches("(sony)?s[au]b(tv)?(hd)?|सोनीसब|सबटीवी")){
+   cursor=groups.indexOf(group);screen.invalidate();
+   menu("Sony SAB  ·  Shows only",Arrays.asList("Official Sony SAB on YouTube","Sony LIV   /   episodes","Back to search"),i->{
+    if(i==2){search();return;}
+    String uri=i==0?"https://www.youtube.com/channel/UC6-F5tO8uklgE9Zy8IvbdFw":"https://www.sonyliv.com/custompage/sony-sab-463";
+    Intent open=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(uri));
+    if(i==0)open.setPackage("com.amazon.firetv.youtube");
+    try{startActivity(open);}
+    catch(Exception ex){
+     try{startActivity(open.setPackage(null));}catch(Exception no){toast(i==0?"Open YouTube and search Sony SAB":"Install Sony LIV or a web browser");}
+    }
+   });return;
+  }
+  query=input.trim();group=q.isEmpty()?A:S;rail=false;rebuild(null);
+ }
+ int source;
+ void nextSource(){
+  if(playing==null||current!=playing||!active||player==null)return;
+  if(source+1>=playing.feeds.length){failed=true;msg="Stream unavailable";screen.invalidate();return;}
+  source++;
+  Station expected=playing;
+  handler.post(()->{
+   if(playing!=expected||current!=expected||!active||player==null)return;
+   failed=false;msg="Trying backup…";screen.invalidate();
+   try{player.setMediaItem(new MediaItem.Builder().setUri(expected.feeds[source]).setMimeType(MimeTypes.APPLICATION_M3U8).build());applyQuality();player.prepare();player.play();}
+   catch(Exception ex){nextSource();}
+  });
+ }
+ static final int BUNDLED=200;
+ static final String feed="https://raw.githubusercontent.com/Divy1726/dusk-tv/main/src/main/assets/india.m3u";
+ static int version(String h){
+  if(h==null||!h.matches("#EXTM3U dusk-version=[0-9]{3,9}"))return 0;
+  return Integer.parseInt(h.substring(h.indexOf('=')+1));
+ }
+ int load(InputStream in,boolean apply)throws Exception{
+  ArrayList<Station> stations=new ArrayList<>();HashMap<String,Station> map=new HashMap<>();
+  HashSet<String> sources=new HashSet<>(),titles=new HashSet<>();
+  int rev;
+  try(BufferedReader br=new BufferedReader(new InputStreamReader(in,"UTF-8"))){
+   rev=version(br.readLine());if(rev<BUNDLED)throw new IOException();
+   String h;while((h=br.readLine())!=null){
+    String url=br.readLine();
+    if(!h.startsWith("#EXTINF:")||url==null||stations.size()>4000)throw new IOException();
+    Station st=new Station(h,url,stations.size()+1);
+    if(st.name.isEmpty()||!titles.add(st.searchKey)||map.put(st.id,st)!=null||!LOGOID.matcher(st.logo).matches())throw new IOException();
+    for(String u:st.feeds){
+     if(apply)continue;
+     java.net.URI uri=new java.net.URI(u);
+     if(!(u.startsWith("https://")||u.startsWith("http://"))||uri.getHost()==null||uri.getUserInfo()!=null||!sources.add(u))throw new IOException();
+    }
+    stations.add(st);
+   }
+  }
+  if(stations.size()<100)throw new IOException();
+  if(apply){all=stations;ids=map;}
+  return rev;
+ }
+ void directory(){
+  File local=new File(getFilesDir(),"channels-v2");
+  int rev=0;
+  try{rev=load(new FileInputStream(local),true);}catch(Exception ignored){}
+  if(rev==0)try{rev=load(getAssets().open("india.m3u"),true);}catch(Exception ex){toast("Could not read playlist");}
+  long age=System.currentTimeMillis()-prefs.getLong("checked",0);
+  if(prefs.getBoolean("autoList",true)&&(age<0||age>86400000))update(rev);
+ }
+ void update(int rev){
+  new Thread(()->{
+   java.net.HttpURLConnection conn=null;
+   try{
+    conn=(java.net.HttpURLConnection)new java.net.URL(feed).openConnection();
+    conn.setConnectTimeout(8000);conn.setReadTimeout(12000);conn.setInstanceFollowRedirects(false);
+    if(conn.getResponseCode()!=200)return;
+    ByteArrayOutputStream out=new ByteArrayOutputStream();
+    try(InputStream in=conn.getInputStream()){
+     byte[] buf=new byte[8192];int n;
+     while((n=in.read(buf))!=-1){if(out.size()+n>2097152)throw new IOException();out.write(buf,0,n);}
+    }
+    byte[] bytes=out.toByteArray();
+    if(load(new ByteArrayInputStream(bytes),false)>rev&&prefs.getBoolean("autoList",true)){
+     android.util.AtomicFile f=new android.util.AtomicFile(new File(getFilesDir(),"channels-v2"));
+     FileOutputStream file=f.startWrite();
+     try{file.write(bytes);f.finishWrite(file);}catch(Exception e){f.failWrite(file);throw e;}
+     handler.post(()->{if(active)toast("New channels ready on next app start");});
+    }
+    prefs.edit().putLong("checked",System.currentTimeMillis()).apply();
+   }catch(Exception ignored){}finally{if(conn!=null)conn.disconnect();}
+  }).start();
+ }
  void search(){
   EditText input=new EditText(this);input.setHint("Channel name");input.setSingleLine();input.setText(query);input.selectAll();
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Find a channel").setView(input)
-   .setPositiveButton("Search",(x,i)->{query=input.getText().toString().trim();group=query.isEmpty()?A:S;rail=false;rebuild(null);})
+   .setPositiveButton("Search",(x,i)->{findChannel(input.getText().toString());})
    .setNegativeButton("Cancel",null).create();
   input.setOnEditorActionListener((v,a,e)->{d.getButton(-1).performClick();return true;});
   d.setOnCancelListener(x->{cursor=groups.indexOf(group);screen.invalidate();});
@@ -286,6 +420,7 @@ public class TV extends Activity {
   ArrayList<String> labels=new ArrayList<>();ArrayList<Runnable> actions=new ArrayList<>();
   class Entry{void put(String s,Runnable r){labels.add(s);actions.add(r);}}
   Entry m=new Entry();
+  m.put("Languages   /   "+(languages.isEmpty()?"All":TextUtils.join(", ",languages)),this::showLanguages);
   if(!cat&&current!=null){
    if(group.equals(H))m.put("Restore channel",()->{hidden.remove(key);write("hidden",hidden);rebuild(null);});
    else{
@@ -303,6 +438,10 @@ public class TV extends Activity {
    }
   }
   m.put("Find a channel",this::search);
+  if(languages.isEmpty()||languages.contains("Hindi"))m.put("Sony SAB   /   Shows",()->findChannel("sony sab"));
+  m.put("Channel updates   /   "+(prefs.getBoolean("autoList",true)?"Auto":"Off"),()->{
+   boolean enable=!prefs.getBoolean("autoList",true);prefs.edit().putBoolean("autoList",enable).remove("checked").apply();toast(enable?"Daily checks on next start":"Channel updates off");
+  });
   if(sort.contains(target)){
    m.put("Move "+target+" to top",()->{sort.remove(target);sort.add(0,target);write("groups",sort);rebuild(key);cursor=groups.indexOf(target);});
    m.put("Move "+target+" down",()->{

@@ -1,17 +1,17 @@
-# Dusk Home 2.0
+# Dusk Home 2.1
 
 A lightweight Fire TV launcher with custom-drawn scenery. Tested on a third-generation Fire TV Stick running Fire OS 7. Requires Android API 24 or later. The launcher and [Dusk TV](../README.md) install independently.
 
 ## Install
 
-Download [Dusk Home](../apk/DuskHome-2.0.apk) and compare its SHA-256 digest with [SHA256SUMS](../apk/SHA256SUMS). This APK uses a local debug certificate. Keep the same signing key for updates. With an authorised ADB connection to your own stick, run from the repository root
+Download [Dusk Home](../apk/DuskHome-2.1.apk) and compare its SHA-256 digest with [SHA256SUMS](../apk/SHA256SUMS). This APK uses a local debug certificate. Keep the same signing key for updates. With an authorised ADB connection to your own stick, run from the repository root
 
 ~~~sh
-adb install -r apk/DuskHome-2.0.apk
+adb install -r apk/DuskHome-2.1.apk
 adb shell am start -n in.div.home/.Home
 ~~~
 
-Install [Dusk TV](../apk/DuskTV-1.1.1.apk) for Channels and the Fire TV YouTube app for YouTube. To pin an app installed later, select Settings and press Up.
+Install [Dusk TV](../apk/DuskTV-2.0.apk) for Channels and the Fire TV YouTube app for YouTube. To pin an app installed later, select Settings and press Up.
 
 ## Remote
 
@@ -23,6 +23,7 @@ Install [Dusk TV](../apk/DuskTV-1.1.1.apk) for Channels and the Fire TV YouTube 
 | Down on the pencil | Edit Home, change tile order or start on boot |
 | Down on the pencil → Personalise | Choose wallpaper, glass tint, widgets or motion |
 | Settings → Open Amazon Fire TV | Open the stock launcher temporarily |
+| Settings → Dusk TV languages | Filter Dusk TV 2.0 across categories, favourites, recent channels and search |
 | Back on the main screen | Return focus to the first tile |
 
 The optional **Dusk Home shortcut** accessibility service requests key filtering to handle Home and observes Amazon launcher window transitions. It cannot read window content. Enable it only if you trust the app and your device exposes the service in Accessibility settings. Disable the service and turn off Start on boot to stop redirection. Fire OS versions vary in their handling of Home and boot. Keep the stock launcher installed.

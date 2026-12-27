@@ -189,9 +189,10 @@ public class Home extends Activity {
   });
  }
  void settingsCard(){
-  sheet("Settings","Dusk Home",Arrays.asList("Apps   ↑","Edit Home   ↓","Open Amazon Fire TV","Fire TV settings"),i->{
+  sheet("Settings","Dusk Home",Arrays.asList("Apps   ↑","Edit Home   ↓","Open Amazon Fire TV","Fire TV settings","Dusk TV languages"),i->{
    if(i==0)apps();
    if(i==1)edit();
+   if(i==4&&!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(this,"Install Dusk TV 2.0",0).show();
    if(i==2)openFireTV();
    if(i==3&&!start(new Intent(android.provider.Settings.ACTION_SETTINGS)))openFireTV();
   });
