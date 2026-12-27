@@ -1,0 +1,56 @@
+# Dusk TV
+
+A live TV player for Fire TV and Android TV. Browse by category, preview a channel with the sound off, then press OK to watch full screen.
+
+[**Download Dusk TV 1.1.1 for Android**](https://github.com/Divy1726/dusk-tv/raw/main/apk/DuskTV-1.1.1.apk) · [SHA-256](apk/SHA256SUMS) · [Remote guide](docs/controls.md) · [Changes](CHANGELOG.md)
+
+![Dusk TV with the News group, favourites and a muted live preview](docs/guide.png)
+
+## Compatibility
+
+| Device | Support |
+| --- | --- |
+| Android TV / Google TV | Targets Android 7.0 or later, D-pad remote recommended |
+| Android-based Fire TV | Fire TV Stick 3rd gen running Fire OS 7 tested on v1.1 |
+| Samsung Tizen TV | Use a compatible HDMI stick. A native [Samsung TV app](https://developer.samsung.com/smarttv/develop/faq/application-testing.html) needs a separate web package. |
+| Fire TV with Vega OS | Requires a [Vega port](https://developer.amazon.com/apps-and-games/blogs/2026/10/port-your-tv-app-to-react-native-with-adbt). |
+
+## Watch
+
+Install the signed debug APK on Android 7.0 or newer. Open **Dusk TV** from Apps. On a Fire TV Stick with the companion Dusk Home already configured, choose **Channels**. The player works independently of that launcher.
+
+| Remote | Action |
+| --- | --- |
+| Left | Open groups, including Search and Favourites |
+| Up / Down | Browse channels or switch while watching |
+| OK | Open the preview full screen |
+| Hold OK | Add or remove a favourite |
+| Menu | Change order, visibility, theme, preview, quality or start group |
+| Back | Return to the list, then exit |
+
+**Max** favours the highest supported video resolution up to 1080p. If playback stalls, choose **Menu → Quality → Auto**. The actual picture depends on the source and connection.
+
+## Playlist and privacy
+
+The bundled India snapshot contains 666 entries with 662 locally packaged logos. Four entries use initials. Availability varies by region and time. The app does not refresh the playlist automatically. Open only streams you have permission to watch.
+
+Preferences, favourites and recent channels stay on the device. Preview and playback contact third-party providers, some over plain HTTP. Providers can see connection information and may include advertising. See [sources and attribution](NOTICE.md).
+
+## Build
+
+Use JDK 17 or 21, Android SDK 35 and an Android SDK location set via ANDROID_HOME or local.properties. The Gradle 8.13 wrapper downloads dependencies on the first build.
+
+~~~sh
+./gradlew assembleDebug
+~~~
+
+Windows PowerShell users can run `.\gradlew.bat assembleDebug`. The output is in `build/outputs/apk/debug/`. Use `adb install -r apk/DuskTV-1.1.1.apk` to install the published build on a connected device.
+
+The published APK is a development build. A fresh local build uses your Android debug certificate. Android requires the same signing key for an in-place update. Keep your original key private. Uninstalling the app clears local preferences.
+
+## Maintain
+
+- The player and remote UI are in [TV.java](src/main/java/in/div/tv/TV.java).
+- Edit [india.m3u](src/main/assets/india.m3u) and keep tvg-id values stable to preserve favourites. A dusk-logo value points to the matching WebP file under src/main/assets/logos.
+- Run `python tools/verify.py` to check the playlist, packaged assets and APK checksum. This check does not contact streaming providers.
+- For a new version, increment versionCode and versionName, build with the original local signing key, update the versioned APK, checksum, download link and changelog together. Verify the app on a real remote before tagging.

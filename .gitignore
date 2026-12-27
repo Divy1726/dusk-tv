@@ -1,0 +1,17 @@
+.gradle/
+.idea/
+**/build/
+*.iml
+local.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env*
+keystore.properties
+secrets.properties
+*.log
+*.idsig
+*.apk
+!apk/DuskTV-*.apk
