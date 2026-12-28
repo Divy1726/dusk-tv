@@ -5,15 +5,15 @@ import android.content.*;
 import android.graphics.*;
 import android.media.*;
 import android.media.session.*;
-import androidx.media3.common.*;
-import androidx.media3.datasource.*;
-import androidx.media3.exoplayer.*;
-import androidx.media3.exoplayer.source.*;
 import android.os.*;
 import android.text.*;
 import android.util.LruCache;
 import android.view.*;
 import android.widget.*;
+import androidx.media3.common.*;
+import androidx.media3.datasource.*;
+import androidx.media3.exoplayer.*;
+import androidx.media3.exoplayer.source.*;
 import org.json.*;
 import java.io.*;
 import java.net.*;
@@ -21,8 +21,8 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class Music extends Activity {
- static final String[] TABS={"Search","Trending","Playlists"};
- static final String[] QUERIES={"","Top Hindi English Songs 2026",""};
+ static final String[] TABS={"Search","Trending","Playlists","Recent"};
+ static final String[] QUERIES={"","Top Hindi English Songs 2026","",""};
  static final String DEFAULT_PLAYLIST="https://music.youtube.com/playlist?list=PLw7X2nTQL4BEMkcoIK2pMk423_3mQwZMH";
  static final int ACCENT=0xffe2e8f0, WARM=0xffcbd5e1, CREAM=0xfff8fafc, SOFT=0xffcbd5e1, DIM=0xff94a3b8, INK=0xff10141d;
 
@@ -48,6 +48,8 @@ public class Music extends Activity {
   PowerManager.WakeLock wl;
   ArrayList<Track> queue=new ArrayList<>();
   int index=-1,state=PlaybackState.STATE_NONE;
+  int repeatMode=0; // 0=Off, 1=All, 2=One
+  boolean shuffleOn=false,autoRadio=true;
   Track current;
   Bitmap currentArt;
   String statusMsg="";
@@ -115,18 +117,33 @@ public class Music extends Activity {
    notifyUi();
   }
 
-  void playQueue(List<Track> list,int idx){
+  void playQueue(List<Track> list,int idx,boolean seedRadio){
    queue.clear();queue.addAll(list);
    index=Math.max(0,Math.min(idx,queue.size()-1));
-   playCurrent();
+   if(shuffleOn&&queue.size()>2){
+    Track picked=queue.remove(index);
+    Collections.shuffle(queue);
+    queue.add(0,picked);
+    index=0;
+   }
+   playCurrent(seedRadio);
   }
 
-  void playCurrent(){
+  void shuffleRemaining(){
+   if(queue.size()<=2)return;
+   Track cur=index>=0&&index<queue.size()?queue.remove(index):null;
+   Collections.shuffle(queue);
+   if(cur!=null){queue.add(0,cur);index=0;}
+   notifyUi();
+  }
+
+  void playCurrent(boolean seedRadio){
    if(index<0||index>=queue.size())return;
    Track tr=queue.get(index);
    current=tr;currentArt=null;statusMsg="Loading…";
    state=PlaybackState.STATE_BUFFERING;
    if(mp!=null)mp.stop();
+   if(ui!=null)ui.runOnUiThread(()->ui.rememberRecent(tr));
    updateSession();
    net.execute(()->{
     Bitmap art=fetchBitmap(tr.thumb);
@@ -140,6 +157,14 @@ public class Music extends Activity {
      return;
     }
     h.post(()->startMedia(tr,res[0],res[1]));
+    if(seedRadio&&autoRadio&&queue.size()-index<=2){
+     try{
+      ArrayList<Track> radio=fetchRadio(tr.id);
+      HashSet<String> have=new HashSet<>();
+      for(Track q:queue)have.add(q.id);
+      for(Track r:radio)if(have.add(r.id))queue.add(r);
+     }catch(Exception ignored){}
+    }
    });
   }
 
@@ -152,13 +177,13 @@ public class Music extends Activity {
     DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setUserAgent(ua).setAllowCrossProtocolRedirects(true);
     DataSource.Factory dsFactory=()->new ChunkedDataSource(http.createDataSource());
     mp=new ExoPlayer.Builder(this).setMediaSourceFactory(new DefaultMediaSourceFactory(dsFactory)).build();
-    mp.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),true);
+    mp.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.CONTENT_TYPE_MUSIC).build(),true);
     mp.addListener(new Player.Listener(){
      public void onPlaybackStateChanged(int s){
       if(current!=tr)return;
       if(s==Player.STATE_READY){statusMsg="";state=mp.getPlayWhenReady()?PlaybackState.STATE_PLAYING:PlaybackState.STATE_PAUSED;updateSession();}
       else if(s==Player.STATE_BUFFERING){statusMsg="Buffering…";state=PlaybackState.STATE_BUFFERING;updateSession();}
-      else if(s==Player.STATE_ENDED)next(1);
+      else if(s==Player.STATE_ENDED)onTrackEnded();
      }
      public void onPlayerError(PlaybackException e){
       if(current!=tr)return;
@@ -173,6 +198,14 @@ public class Music extends Activity {
    }
   }
 
+  void onTrackEnded(){
+   if(repeatMode==2&&mp!=null){mp.seekTo(0);mp.play();return;}
+   if(index+1<queue.size()){index++;playCurrent(true);return;}
+   if(repeatMode==1&&!queue.isEmpty()){index=0;playCurrent(false);return;}
+   if(autoRadio&&current!=null){playCurrent(true);return;}
+   state=PlaybackState.STATE_STOPPED;updateSession();
+  }
+
   void pause(){
    if(mp!=null&&mp.isPlaying()){mp.pause();state=PlaybackState.STATE_PAUSED;statusMsg="Paused";updateSession();}
   }
@@ -180,13 +213,13 @@ public class Music extends Activity {
    if(mp!=null&&state==PlaybackState.STATE_PAUSED){
     if(am!=null)am.requestAudioFocus(af,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN);
     mp.play();state=PlaybackState.STATE_PLAYING;statusMsg="";updateSession();
-   }else if(current!=null&&state!=PlaybackState.STATE_PLAYING)playCurrent();
+   }else if(current!=null&&state!=PlaybackState.STATE_PLAYING)playCurrent(true);
   }
   void toggle(){if(state==PlaybackState.STATE_PLAYING)pause();else resume();}
   void next(int d){
    if(queue.isEmpty())return;
    index=Math.floorMod(index+d,queue.size());
-   playCurrent();
+   playCurrent(true);
   }
   void stopPlayback(){
    if(mp!=null){mp.release();mp=null;}
@@ -290,7 +323,6 @@ public class Music extends Activity {
     JSONObject res=new JSONObject(httpPost("https://www.youtube.com/youtubei/v1/player?prettyPrint=false",req.toString(),cl[4]));
     JSONObject sd=res.optJSONObject("streamingData");
     if(sd==null)continue;
-    // Prefer progressive formats (moov at start -> instant playback in MediaPlayer!)
     JSONArray prog=sd.optJSONArray("formats");
     if(prog!=null){
      for(int i=0;i<prog.length();i++){
@@ -316,19 +348,38 @@ public class Music extends Activity {
   return null;
  }
 
+ static ArrayList<String> fetchSuggestions(String input)throws Exception{
+  JSONObject client=new JSONObject().put("clientName","WEB_REMIX").put("clientVersion","1.20241201.01.00").put("hl","en").put("gl","IN");
+  JSONObject req=new JSONObject().put("context",new JSONObject().put("client",client)).put("input",input);
+  JSONObject res=new JSONObject(httpPost("https://music.youtube.com/youtubei/v1/music/get_search_suggestions?prettyPrint=false",req.toString()));
+  ArrayList<String> out=new ArrayList<>();
+  JSONArray contents=res.optJSONArray("contents");
+  if(contents==null)return out;
+  for(int i=0;i<contents.length();i++){
+   JSONObject sec=contents.optJSONObject(i).optJSONObject("searchSuggestionsSectionRenderer");
+   if(sec==null)continue;
+   JSONArray items=sec.optJSONArray("contents");
+   if(items==null)continue;
+   for(int j=0;j<items.length();j++){
+    JSONObject sr=items.optJSONObject(j).optJSONObject("searchSuggestionRenderer");
+    if(sr==null)continue;
+    StringBuilder sb=new StringBuilder();
+    JSONArray runs=sr.optJSONObject("suggestion")!=null?sr.optJSONObject("suggestion").optJSONArray("runs"):null;
+    if(runs!=null)for(int k=0;k<runs.length();k++)sb.append(runs.optJSONObject(k).optString("text"));
+    String s=sb.toString().trim();
+    if(!s.isEmpty()&&!out.contains(s))out.add(s);
+   }
+  }
+  return out;
+ }
+
  static ArrayList<Track> searchYtMusic(String q)throws Exception{
   JSONObject client=new JSONObject().put("clientName","WEB_REMIX").put("clientVersion","1.20241201.01.00").put("hl","en").put("gl","IN");
-  JSONObject req=new JSONObject().put("context",new JSONObject().put("client",client)).put("query",q).put("params","EgWKAQIIAWoKEAMQBBAJEAoQBQ%3D%3D");
+  JSONObject req=new JSONObject().put("context",new JSONObject().put("client",client)).put("query",q);
   JSONObject res=new JSONObject(httpPost("https://music.youtube.com/youtubei/v1/search?prettyPrint=false",req.toString()));
   ArrayList<Track> out=new ArrayList<>();
   HashSet<String> seen=new HashSet<>();
-  JSONArray tabs=res.getJSONObject("contents").getJSONObject("tabbedSearchResultsRenderer").getJSONArray("tabs");
-  JSONArray sections=tabs.getJSONObject(0).getJSONObject("tabRenderer").getJSONObject("content").getJSONObject("sectionListRenderer").getJSONArray("contents");
-  for(int s=0;s<sections.length();s++){
-   JSONObject shelf=sections.optJSONObject(s).optJSONObject("musicShelfRenderer");
-   if(shelf==null)continue;
-   parseShelf(shelf.optJSONArray("contents"),out,seen);
-  }
+  findMusicItems(res,out,seen);
   return out;
  }
 
@@ -346,6 +397,40 @@ public class Music extends Activity {
   return out;
  }
 
+ static ArrayList<Track> fetchRadio(String vid)throws Exception{
+  JSONObject client=new JSONObject().put("clientName","WEB_REMIX").put("clientVersion","1.20241201.01.00").put("hl","en").put("gl","IN");
+  JSONObject req=new JSONObject().put("context",new JSONObject().put("client",client)).put("videoId",vid).put("playlistId","RDAMVM"+vid);
+  JSONObject res=new JSONObject(httpPost("https://music.youtube.com/youtubei/v1/next?prettyPrint=false",req.toString()));
+  ArrayList<Track> out=new ArrayList<>();
+  HashSet<String> seen=new HashSet<>();
+  findPanelItems(res,out,seen);
+  return out;
+ }
+
+ static void findPanelItems(Object node,ArrayList<Track> out,HashSet<String> seen){
+  if(node instanceof JSONObject){
+   JSONObject o=(JSONObject)node;
+   if(o.has("playlistPanelVideoRenderer")){
+    JSONObject p=o.optJSONObject("playlistPanelVideoRenderer");
+    if(p!=null){
+     String vid=p.optString("videoId");
+     if(!vid.isEmpty()&&seen.add(vid)){
+      String title=runsAll(p.optJSONObject("title"));
+      String artist=runsText(p.optJSONObject("shortBylineText"),0);
+      String dur=runsText(p.optJSONObject("lengthText"),0);
+      if(!title.isEmpty())out.add(new Track(vid,title,artist,dur,"https://i.ytimg.com/vi/"+vid+"/hqdefault.jpg"));
+     }
+    }
+    return;
+   }
+   Iterator<String> it=o.keys();
+   while(it.hasNext())findPanelItems(o.opt(it.next()),out,seen);
+  }else if(node instanceof JSONArray){
+   JSONArray a=(JSONArray)node;
+   for(int i=0;i<a.length();i++)findPanelItems(a.opt(i),out,seen);
+  }
+ }
+
  static void findMusicItems(Object node,ArrayList<Track> out,HashSet<String> seen){
   if(node instanceof JSONObject){
    JSONObject o=(JSONObject)node;
@@ -361,13 +446,6 @@ public class Music extends Activity {
   }
  }
 
- static void parseShelf(JSONArray items,ArrayList<Track> out,HashSet<String> seen){
-  if(items==null)return;
-  for(int i=0;i<items.length();i++){
-   addItem(items.optJSONObject(i).optJSONObject("musicResponsiveListItemRenderer"),out,seen);
-  }
- }
-
  static void addItem(JSONObject it,ArrayList<Track> out,HashSet<String> seen){
   if(it==null)return;
   JSONObject pid=it.optJSONObject("playlistItemData");
@@ -380,9 +458,17 @@ public class Music extends Activity {
   String artist=runsText(subObj,0);
   String dur=runsLast(subObj);
   if(!dur.contains(":"))dur="";
-  out.add(new Track(vid,title,artist,dur,"https://i.ytimg.com/vi/"+vid+"/hqdefault.jpg"));
+  if(!title.isEmpty())out.add(new Track(vid,title,artist,dur,"https://i.ytimg.com/vi/"+vid+"/hqdefault.jpg"));
  }
 
+ static String runsAll(JSONObject o){
+  if(o==null)return "";
+  JSONArray r=o.optJSONArray("runs");
+  if(r==null)return "";
+  StringBuilder sb=new StringBuilder();
+  for(int i=0;i<r.length();i++)sb.append(r.optJSONObject(i).optString("text"));
+  return sb.toString();
+ }
  static String runsText(JSONObject o,int idx){
   if(o==null)return "";
   JSONArray r=o.optJSONArray("runs");
@@ -397,8 +483,9 @@ public class Music extends Activity {
  }
 
  SharedPreferences prefs;
- ArrayList<Track> tracks=new ArrayList<>(),favs=new ArrayList<>();
- int tab=1,cursor=1,pos=0;
+ ArrayList<Track> tracks=new ArrayList<>(),favs=new ArrayList<>(),recent=new ArrayList<>();
+ ArrayList<String> plNames=new ArrayList<>(),plUrls=new ArrayList<>();
+ int tab=2,cursor=2,pos=0,plIndex=0;
  boolean rail=false,loading=false;
  String query="",playlistUrl="",err="";
  Board board;
@@ -410,9 +497,9 @@ public class Music extends Activity {
  protected void onCreate(Bundle b){
   super.onCreate(b);
   prefs=getSharedPreferences("duskmusic",0);
-  playlistUrl=prefs.getString("playlist",DEFAULT_PLAYLIST);
-  if(playlistUrl.isEmpty())playlistUrl=DEFAULT_PLAYLIST;
-  loadFavs();
+  loadPlaylists();
+  loadList("favs",favs);
+  loadList("recent",recent);
   startService(new Intent(this,PlayerService.class));
   PlayerService.ui=this;
   board=new Board(this);
@@ -423,17 +510,44 @@ public class Music extends Activity {
  protected void onDestroy(){if(PlayerService.ui==this)PlayerService.ui=null;io.shutdownNow();handler.removeCallbacksAndMessages(null);super.onDestroy();}
  void redraw(){if(board!=null)board.postInvalidateOnAnimation();}
 
- void loadFavs(){
-  favs.clear();
+ void loadPlaylists(){
+  plNames.clear();plUrls.clear();
   try{
-   JSONArray a=new JSONArray(prefs.getString("favs","[]"));
-   for(int i=0;i<a.length();i++)favs.add(Track.fromJson(a.getJSONObject(i)));
+   JSONArray a=new JSONArray(prefs.getString("playlists","[]"));
+   for(int i=0;i<a.length();i++){
+    JSONObject o=a.getJSONObject(i);
+    plNames.add(o.optString("n","Playlist"));plUrls.add(o.optString("u"));
+   }
   }catch(Exception ignored){}
+  if(plUrls.isEmpty()){
+   String old=prefs.getString("playlist",DEFAULT_PLAYLIST);
+   plNames.add("My Playlist");plUrls.add(old.isEmpty()?DEFAULT_PLAYLIST:old);
+   savePlaylists();
+  }
+  plIndex=Math.max(0,Math.min(prefs.getInt("plIndex",0),plUrls.size()-1));
+  playlistUrl=plUrls.get(plIndex);
  }
- void saveFavs(){
+ void savePlaylists(){
   JSONArray a=new JSONArray();
-  for(Track t:favs)try{a.put(t.toJson());}catch(Exception ignored){}
-  prefs.edit().putString("favs",a.toString()).apply();
+  for(int i=0;i<plUrls.size();i++)try{a.put(new JSONObject().put("n",plNames.get(i)).put("u",plUrls.get(i)));}catch(Exception ignored){}
+  prefs.edit().putString("playlists",a.toString()).putInt("plIndex",plIndex).apply();
+ }
+
+ void loadList(String k,ArrayList<Track> dst){
+  dst.clear();
+  try{JSONArray a=new JSONArray(prefs.getString(k,"[]"));for(int i=0;i<a.length();i++)dst.add(Track.fromJson(a.getJSONObject(i)));}catch(Exception ignored){}
+ }
+ void saveList(String k,ArrayList<Track> src){
+  JSONArray a=new JSONArray();
+  for(Track t:src)try{a.put(t.toJson());}catch(Exception ignored){}
+  prefs.edit().putString(k,a.toString()).apply();
+ }
+ void rememberRecent(Track t){
+  if(t==null)return;
+  for(int i=recent.size()-1;i>=0;i--)if(recent.get(i).id.equals(t.id))recent.remove(i);
+  recent.add(0,t);if(recent.size()>30)recent.remove(30);
+  saveList("recent",recent);
+  if(tab==3){tracks.clear();tracks.addAll(recent);redraw();}
  }
  boolean isFav(Track t){for(Track f:favs)if(f.id.equals(t.id))return true;return false;}
  void toggleFav(Track t){
@@ -441,7 +555,7 @@ public class Music extends Activity {
   boolean removed=false;
   for(int i=favs.size()-1;i>=0;i--)if(favs.get(i).id.equals(t.id)){favs.remove(i);removed=true;}
   if(!removed)favs.add(0,t);
-  saveFavs();
+  saveList("favs",favs);
   Toast.makeText(this,removed?"Removed from Favourites":"Added to Favourites",Toast.LENGTH_SHORT).show();
   redraw();
  }
@@ -449,10 +563,8 @@ public class Music extends Activity {
  void loadTab(int idx){
   tab=idx;cursor=idx;rail=false;pos=0;err="";
   if(idx==0){openSearch();return;}
-  if(idx==2){
-   if(playlistUrl.isEmpty()){openPlaylistDialog();return;}
-   loadPlaylist(playlistUrl);return;
-  }
+  if(idx==2){loadPlaylist(playlistUrl);return;}
+  if(idx==3){tracks.clear();tracks.addAll(recent);loading=false;redraw();return;}
   fetchTracks(QUERIES[idx]);
  }
 
@@ -491,32 +603,119 @@ public class Music extends Activity {
  }
 
  void openSearch(){
+  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(28,24,28,24);
   EditText input=new EditText(this);
-  input.setHint("Song, artist, or mood");input.setSingleLine();input.setText(query);input.selectAll();
-  AlertDialog d=new AlertDialog.Builder(this).setTitle("Search YouTube Music").setView(input)
+  input.setHint("Search any song, artist, or mood");input.setSingleLine();input.setText(query);input.selectAll();
+  input.setTextColor(Color.WHITE);input.setHintTextColor(0xff94a3b8);
+  root.addView(input);
+
+  ArrayList<String> sugData=new ArrayList<>();
+  ListView sugList=new ListView(this);sugList.setDividerHeight(0);
+  ArrayAdapter<String> sugAd=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,sugData){
+   public View getView(int i,View v,ViewGroup g){
+    TextView tv=(TextView)super.getView(i,v,g);
+    tv.setTextColor(0xffe2e8f0);tv.setTextSize(16);tv.setSingleLine(true);tv.setEllipsize(TextUtils.TruncateAt.END);
+    return tv;
+   }
+  };
+  sugList.setAdapter(sugAd);
+  root.addView(sugList,new LinearLayout.LayoutParams(-1,260));
+
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Search YouTube Music").setView(root)
    .setPositiveButton("Search",(x,i)->{
     String q=input.getText().toString().trim();
     if(q.isEmpty())return;
     query=q;tab=0;cursor=0;rail=false;fetchTracks(q);
    })
-   .setNegativeButton("Cancel",(x,i)->{if(tracks.isEmpty())loadTab(1);}).create();
+   .setNegativeButton("Cancel",(x,i)->{if(tracks.isEmpty())loadTab(2);}).create();
+
+  sugList.setOnItemClickListener((v,b,i,l)->{
+   String q=sugData.get(i);d.dismiss();
+   query=q;tab=0;cursor=0;rail=false;fetchTracks(q);
+  });
+  final Runnable[] pendingSug=new Runnable[1];
+  input.addTextChangedListener(new TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int st,int c,int a){}
+   public void onTextChanged(CharSequence s,int st,int b,int c){}
+   public void afterTextChanged(Editable s){
+    if(pendingSug[0]!=null)handler.removeCallbacks(pendingSug[0]);
+    String q=s.toString().trim();
+    if(q.length()<2){sugData.clear();sugAd.notifyDataSetChanged();return;}
+    pendingSug[0]=()->io.execute(()->{
+     try{
+      ArrayList<String> list=fetchSuggestions(q);
+      handler.post(()->{if(!d.isShowing())return;sugData.clear();sugData.addAll(list);sugAd.notifyDataSetChanged();});
+     }catch(Exception ignored){}
+    });
+    handler.postDelayed(pendingSug[0],240);
+   }
+  });
   input.setOnEditorActionListener((v,a,e)->{d.getButton(-1).performClick();return true;});
-  d.show();input.requestFocus();
+  d.show();
+  if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
+  input.requestFocus();
+ }
+
+ void openMenu(){
+  PlayerService ps=PlayerService.instance;
+  boolean sh=ps!=null&&ps.shuffleOn;
+  int rep=ps!=null?ps.repeatMode:0;
+  boolean rad=ps==null||ps.autoRadio;
+  String[] repNames={"Off","All","One"};
+  ArrayList<String> opts=new ArrayList<>(Arrays.asList(
+   "Shuffle   ·   "+(sh?"On":"Off"),
+   "Repeat   ·   "+repNames[rep],
+   "Auto-Radio   ·   "+(rad?"On":"Off"),
+   "Switch / Add Playlist",
+   "Shuffle current list now"
+  ));
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Dusk Music Options")
+   .setItems(opts.toArray(new String[0]),(x,i)->{
+    if(ps==null)return;
+    if(i==0){ps.shuffleOn=!ps.shuffleOn;if(ps.shuffleOn)ps.shuffleRemaining();redraw();}
+    if(i==1){ps.repeatMode=(ps.repeatMode+1)%3;redraw();}
+    if(i==2){ps.autoRadio=!ps.autoRadio;redraw();}
+    if(i==3)openPlaylistsSheet();
+    if(i==4&&!tracks.isEmpty()){
+     ArrayList<Track> copy=new ArrayList<>(tracks);
+     Collections.shuffle(copy);
+     ps.playQueue(copy,0,tab!=2);
+    }
+   }).create();
+  d.show();
+  if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
+ }
+
+ void openPlaylistsSheet(){
+  ArrayList<String> opts=new ArrayList<>();
+  for(int i=0;i<plNames.size();i++)opts.add(plNames.get(i)+(i==plIndex?"   ✓":""));
+  opts.add("+ Add YouTube Music playlist URL");
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Playlists")
+   .setItems(opts.toArray(new String[0]),(x,i)->{
+    if(i==plNames.size()){openPlaylistDialog();return;}
+    plIndex=i;playlistUrl=plUrls.get(i);savePlaylists();
+    tab=2;cursor=2;rail=false;loadPlaylist(playlistUrl);
+   }).create();
+  d.show();
+  if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
  }
 
  void openPlaylistDialog(){
-  EditText input=new EditText(this);
-  input.setHint("Paste YT Music playlist URL or ID (PL...)");input.setSingleLine();input.setText(playlistUrl);input.selectAll();
-  AlertDialog d=new AlertDialog.Builder(this).setTitle("Import YT Music Playlist").setView(input)
+  LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(28,20,28,12);
+  EditText nameIn=new EditText(this);nameIn.setHint("Playlist name (e.g. Chill Mix)");nameIn.setSingleLine();
+  EditText urlIn=new EditText(this);urlIn.setHint("Paste YT Music playlist URL or ID (PL...)");urlIn.setSingleLine();
+  box.addView(nameIn);box.addView(urlIn);
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Add YT Music Playlist").setView(box)
    .setPositiveButton("Load",(x,i)->{
-    String u=input.getText().toString().trim();
+    String u=urlIn.getText().toString().trim();
     if(u.isEmpty())return;
-    playlistUrl=u;prefs.edit().putString("playlist",u).apply();
+    String n=nameIn.getText().toString().trim();
+    if(n.isEmpty())n="Playlist "+(plNames.size()+1);
+    plNames.add(n);plUrls.add(u);plIndex=plUrls.size()-1;playlistUrl=u;savePlaylists();
     tab=2;cursor=2;rail=false;loadPlaylist(u);
    })
-   .setNegativeButton("Cancel",(x,i)->{if(tracks.isEmpty())loadTab(1);}).create();
-  input.setOnEditorActionListener((v,a,e)->{d.getButton(-1).performClick();return true;});
-  d.show();input.requestFocus();
+   .setNegativeButton("Cancel",null).create();
+  d.show();urlIn.requestFocus();
  }
 
  Bitmap thumbFor(Track t){
@@ -535,7 +734,7 @@ public class Music extends Activity {
  public boolean onKeyDown(int k,KeyEvent e){
   if(k==23||k==66){if(e.getRepeatCount()==0){held=false;down=true;handler.postDelayed(holdTask,450);}return true;}
   if(k==84){openSearch();return true;}
-  if(k==82){openPlaylistDialog();return true;}
+  if(k==82){openMenu();return true;}
   if(k==85||k==126||k==127){if(PlayerService.instance!=null)PlayerService.instance.toggle();return true;}
   if(k==87){if(PlayerService.instance!=null)PlayerService.instance.next(1);return true;}
   if(k==88){if(PlayerService.instance!=null)PlayerService.instance.next(-1);return true;}
@@ -563,7 +762,7 @@ public class Music extends Activity {
    handler.removeCallbacks(holdTask);boolean click=down&&!held&&!e.isCanceled();down=false;
    if(click){
     if(rail)loadTab(cursor);
-    else if(!tracks.isEmpty()&&PlayerService.instance!=null)PlayerService.instance.playQueue(tracks,pos);
+    else if(!tracks.isEmpty()&&PlayerService.instance!=null)PlayerService.instance.playQueue(tracks,pos,tab!=2);
    }
    return true;
   }
@@ -606,12 +805,12 @@ public class Music extends Activity {
     txt(cv,TABS[i],46,y+7,17.5f,pick?INK:on?ACCENT:SOFT,pick||on,170);
    }
 
-   String head=tab==0&&!query.isEmpty()?"“"+query+"”":TABS[tab];
+   String head=tab==0&&!query.isEmpty()?"“"+query+"”":tab==2&&plIndex<plNames.size()?plNames.get(plIndex):TABS[tab];
    txt(cv,head,296,70,30,CREAM,true,420);
    txt(cv,"YOUTUBE MUSIC",790,66,13,DIM,true,160);
    if(loading)txt(cv,"Loading songs…",296,150,19,SOFT,false,450);
    else if(!err.isEmpty())txt(cv,err,296,150,19,WARM,false,450);
-   else if(tracks.isEmpty())txt(cv,tab==2?"Press Menu to paste playlist URL":"No songs here",296,150,19,SOFT,false,450);
+   else if(tracks.isEmpty())txt(cv,tab==3?"Played songs appear here":tab==2?"Press Menu to import playlist":"No songs here",296,150,19,SOFT,false,450);
 
    PlayerService ps=PlayerService.instance;
    Track now=ps!=null?ps.current:null;
@@ -684,11 +883,12 @@ public class Music extends Activity {
     p.setTextAlign(Paint.Align.RIGHT);txt(cv,fmt(tot),1185,532,13,SOFT,false,60);
    }
    p.setTextAlign(Paint.Align.CENTER);
-   txt(cv,playing?"▶  Playing · Press Home anytime":"OK  Play   •   Menu  Import Playlist",1030,580,14.5f,SOFT,false,360);
+   String mode=(ps!=null&&ps.shuffleOn?"SHUFFLE  •  ":"")+(ps!=null&&ps.repeatMode>0?(ps.repeatMode==2?"REPEAT ONE  •  ":"REPEAT ALL  •  "):"")+(ps==null||ps.autoRadio?"RADIO ON":"RADIO OFF");
+   txt(cv,mode,1030,582,12.5f,DIM,true,360);
    p.setTextAlign(Paint.Align.LEFT);
 
    box(cv,296,650,944,1,0,0x20ffffff);
-   txt(cv,"←  Tabs & Playlists     •     ↑ ↓  Browse     •     OK  Play     •     Hold OK  ★ Favourite     •     Menu  Playlist URL",296,684,15,SOFT,false,944);
+   txt(cv,"←  Tabs     •     ↑ ↓  Browse     •     OK  Play     •     Hold OK  ★     •     Menu  Shuffle / Repeat / Playlists",296,684,15,SOFT,false,944);
   }
   String fmt(int s){return (s/60)+":"+(s%60<10?"0":"")+(s%60);}
  }
