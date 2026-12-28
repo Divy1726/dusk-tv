@@ -190,7 +190,22 @@ public class TV extends Activity {
   }
   screen.invalidate();
  }
- protected void onResume(){super.onResume();active=true;select(true);if(full)showHud();}
+ protected void onResume(){super.onResume();active=true;Epg.maybeAutoRefresh(this,all,()->screen.invalidate());handleReminder(getIntent());select(true);if(full)showHud();}
+ void handleReminder(Intent in){
+  if(in==null||!in.hasExtra("remind_id"))return;
+  final String id=in.getStringExtra("remind_id"),ch=in.getStringExtra("remind_ch"),t=in.getStringExtra("remind_t");
+  final boolean auto=in.getBooleanExtra("remind_auto",false);
+  in.removeExtra("remind_id");
+  Runnable switchTo=()->{
+   Station st=ids.get(id);if(st==null)return;
+   group=st.category;rebuild(id);full=true;select(true);showHud();
+  };
+  if(auto){switchTo.run();toast("Switched: "+t+" ("+ch+")");return;}
+  new AlertDialog.Builder(this).setTitle("Programme Reminder")
+   .setMessage(t+"\n"+ch)
+   .setPositiveButton("Switch now",(d,w)->switchTo.run())
+   .setNegativeButton("Dismiss",null).show();
+ }
  protected void onPause(){
   handler.removeCallbacks(longPress);down=false;
   active=false;handler.removeCallbacks(tune);handler.removeCallbacks(hideHud);
@@ -406,6 +421,49 @@ public class TV extends Activity {
   d.show();Window w=d.getWindow();w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff101a2b));w.setGravity(Gravity.RIGHT);
   w.setLayout((int)(frame.getWidth()*.39),-1);w.setDimAmount(.48f);list.requestFocus();list.setSelection(0);
  }
+ void epgSheet(){
+  ArrayList<String> rows=new ArrayList<>();
+  boolean on=Epg.enabled(this);
+  rows.add((on?"Disable":"Enable")+" EPG guide");
+  rows.add("Refresh EPG now   ("+Epg.cacheSize(this)+" · "+Epg.lastUpdated(this)+")");
+  if(current!=null&&on)rows.add("Schedule: "+current.name);
+  if(on&&!favs.isEmpty())rows.add("Favourites guide");
+  rows.add("Clear EPG cache");
+  menu("EPG · "+Epg.lastStatus,rows,i->{
+   int idx=0;
+   if(i==idx++){Epg.setEnabled(this,!on);if(!on)Epg.refresh(this,all,()->screen.invalidate());screen.invalidate();return;}
+   if(i==idx++){Epg.setEnabled(this,true);toast("Refreshing EPG…");Epg.refresh(this,all,()->{toast(Epg.lastStatus);screen.invalidate();});return;}
+   if(current!=null&&on&&i==idx++){showChannelGuide(current);return;}
+   if(on&&!favs.isEmpty()&&i==idx++){showFavsGuide();return;}
+   Epg.clearCache(this);toast("EPG cache cleared");screen.invalidate();
+  });
+ }
+ void showChannelGuide(Station st){
+  ArrayList<Epg.Prog> list=Epg.upcoming(st.id,20);
+  if(list.isEmpty()){toast("No EPG data for "+st.name);return;}
+  java.text.SimpleDateFormat tf=new java.text.SimpleDateFormat("HH:mm",Locale.ROOT);
+  ArrayList<String> labels=new ArrayList<>();
+  for(Epg.Prog p:list)labels.add(tf.format(new Date(p.start))+"  ·  "+p.title);
+  menu(st.name,labels,i->{
+   Epg.Prog p=list.get(i);
+   if(p.start<=System.currentTimeMillis()){toast("Already airing");return;}
+   menu("Remind: "+p.title,Arrays.asList("Remind me (dialog)","Remind + Auto-switch"),w->{
+    Epg.addReminder(this,new Epg.Reminder(st.id,st.name,p.title,p.start,w==1));
+    toast("Reminder set for "+tf.format(new Date(p.start)));
+   });
+  });
+ }
+ void showFavsGuide(){
+  ArrayList<String> labels=new ArrayList<>();ArrayList<Station> sts=new ArrayList<>();
+  for(String fid:favs){
+   Station s=ids.get(fid);if(s==null)continue;
+   Epg.Prog[] nn=Epg.nowNext(s.id);
+   String info=nn!=null&&nn[0]!=null?nn[0].title:"No guide data";
+   labels.add(s.name+"   ·   "+info);sts.add(s);
+  }
+  if(sts.isEmpty()){toast("Add favourites first");return;}
+  menu("Favourites Guide",labels,i->showChannelGuide(sts.get(i)));
+ }
  void moveRow(String key,int target){
   rows.add(target,rows.remove(pos));
   ArrayList<String> ordered=new ArrayList<>();
@@ -438,6 +496,7 @@ public class TV extends Activity {
    }
   }
   m.put("Find a channel",this::search);
+  m.put("EPG guide   /   "+(Epg.enabled(this)?Epg.lastStatus:"Off"),this::epgSheet);
   if(languages.isEmpty()||languages.contains("Hindi"))m.put("Sony SAB   /   Shows",()->findChannel("sony sab"));
   m.put("Channel updates   /   "+(prefs.getBoolean("autoList",true)?"Auto":"Off"),()->{
    boolean enable=!prefs.getBoolean("autoList",true);prefs.edit().putBoolean("autoList",enable).remove("checked").apply();toast(enable?"Daily checks on next start":"Channel updates off");
@@ -665,6 +724,18 @@ public class TV extends Activity {
     String resolution=current==playing&&!failed&&!current.decoded.isEmpty()?current.decoded:current.quality;
     text(current.category.toUpperCase(Locale.ROOT)+(resolution.isEmpty()?"":"    /    "+resolution)+"    /    "+(best?"MAX":"AUTO"),690,474,15,accent,true,505);
     text(current.name,687,523,34,white,true,540);
+    if(Epg.enabled(TV.this)){
+     Epg.Prog[] nn=Epg.nowNext(current.id);
+     if(nn!=null&&(nn[0]!=null||nn[1]!=null)){
+      String epgLine=(nn[0]!=null?"Now: "+nn[0].title:"")+(nn[0]!=null&&nn[1]!=null?"   ·   ":"")+(nn[1]!=null?"Next: "+nn[1].title:"");
+      text(epgLine,690,540,13.5f,soft,false,535);
+      if(nn[0]!=null&&nn[0].stop>nn[0].start){
+       float pct=Math.max(0f,Math.min(1f,(System.currentTimeMillis()-nn[0].start)/(float)(nn[0].stop-nn[0].start)));
+       box(690,545,530,3,1.5f,0x28ffffff);
+       box(690,545,Math.max(6,530*pct),3,1.5f,accent);
+      }
+     }
+    }
     if(!group.equals(H)){ box(688,551,169,45,23,white);text("▶   Watch now",709,580,17,ink,true,142);
     boolean f=favs.contains(current.id);starIcon(894,573,11,f?accent:soft);
     t(f?"In favourites":"Hold OK to favourite",915,579,17,f?accent:soft); } else t("OK to restore channel",690,579,17,white);

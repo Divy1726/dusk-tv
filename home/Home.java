@@ -197,7 +197,7 @@ public class Home extends Activity {
  void openFireTV(){
   Intent stock=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
      .setPackage("com.amazon.tv.launcher").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-  stockUntil=android.os.SystemClock.elapsedRealtime()+2200;
+  stockUntil=android.os.SystemClock.elapsedRealtime()+4500;
   try{
    startActivity(stock);
    Toast.makeText(this,"Home  •  Dusk Home",Toast.LENGTH_LONG).show();
@@ -207,7 +207,11 @@ public class Home extends Activity {
   }
  }
  public static class Shortcut extends android.accessibilityservice.AccessibilityService {
+  static volatile Shortcut inst;
   private long last;
+  private long backDownAt;
+  private final android.os.Handler backH=new android.os.Handler(android.os.Looper.getMainLooper());
+  private final Runnable backUndo=()->{if(backDownAt>0){backDownAt=0;InstantHome.undoAll(Shortcut.this);}};
   private final BroadcastReceiver homePress=new BroadcastReceiver(){
    public void onReceive(Context context,Intent intent){
     if(Intent.ACTION_CLOSE_SYSTEM_DIALOGS.equals(intent.getAction()) && "homekey".equals(intent.getStringExtra("reason"))){
@@ -217,38 +221,57 @@ public class Home extends Activity {
    }
   };
   public void onCreate(){
-   super.onCreate();
+   super.onCreate();inst=this;
    registerReceiver(homePress,new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS));
   }
   public void onDestroy(){
+   if(inst==this)inst=null;
+   backH.removeCallbacks(backUndo);
+   InstantHome.hideCover();
    unregisterReceiver(homePress);
    super.onDestroy();
   }
   private void go(){
+   if(InstantHome.isPaused(this))return;
    long now=android.os.SystemClock.elapsedRealtime();
-   if(now-last<650)return;
+   if(now-last<450)return;
    last=now;
-   startActivity(new Intent(this,Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+   InstantHome.launchFast(this);
   }
   protected boolean onKeyEvent(KeyEvent e){
+   if(e.getKeyCode()==KeyEvent.KEYCODE_BACK){
+    if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
+     backDownAt=android.os.SystemClock.elapsedRealtime();
+     backH.removeCallbacks(backUndo);
+     backH.postDelayed(backUndo,InstantHome.BACK_UNDO_MS);
+    }else if(e.getAction()==KeyEvent.ACTION_UP||e.isCanceled()){
+     backDownAt=0;backH.removeCallbacks(backUndo);
+    }
+    return false;
+   }
    if(e.getKeyCode()!=KeyEvent.KEYCODE_HOME)return false;
    if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0)go();
    return true;
   }
   public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent event){
+   if(InstantHome.isPaused(this))return;
    if(android.os.SystemClock.elapsedRealtime()>=stockUntil && "com.amazon.tv.launcher".contentEquals(String.valueOf(event.getPackageName()))&&
-      String.valueOf(event.getClassName()).startsWith("com.amazon.tv.launcher.ui.HomeActivity"))go();
+      String.valueOf(event.getClassName()).startsWith("com.amazon.tv.launcher.ui.HomeActivity")){
+    InstantHome.showCover(this);
+    go();
+   }
   }
   public void onInterrupt(){}
  }
  public static class Boot extends BroadcastReceiver {
   public void onReceive(Context c,Intent i){
-   if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())&&c.getSharedPreferences("home",0).getBoolean("boot",true))
+   if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())&&c.getSharedPreferences("home",0).getBoolean("boot",true)&&!InstantHome.isPaused(c))
     c.startActivity(new Intent(c,Home.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   }
  }
  public void onCreate(android.os.Bundle b){
   super.onCreate(b);pm=getPackageManager();pref=getSharedPreferences("home",0);
+  InstantHome.recordStart(this);
   pins.addAll(Arrays.asList(pref.getString("pins",Y+","+C).split(",")));
   if(!pref.getBoolean("dusk_music_v1",false)){
    int old=pins.indexOf("org.smarttube.stable");
@@ -270,7 +293,7 @@ public class Home extends Activity {
   FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xff101429);
   scene.setLayerType(View.LAYER_TYPE_HARDWARE,null);root.addView(scene);root.addView(board);setContentView(root);if(wall()==walls.length)readPhoto(false,null);
  }
- protected void onNewIntent(Intent intent){super.onNewIntent(intent);pos=0;mediaFocus=false;board.invalidate();} protected void onResume(){super.onResume();stockUntil=0;active=true;activeHome=this;refresh();board.enter();forecast();mediaSync();}
+ protected void onNewIntent(Intent intent){super.onNewIntent(intent);pos=0;mediaFocus=false;InstantHome.hideCover();board.invalidate();} protected void onResume(){super.onResume();stockUntil=0;active=true;activeHome=this;InstantHome.hideCover();board.postDelayed(()->InstantHome.markHealthy(this),4000);refresh();board.enter();forecast();mediaSync();}
  String name(String p){
   if(p.equals(Y))return "YouTube";if(p.equals(C))return "Channels";if(p.equals(M))return "YT Music";if(p.equals(L)||p.toLowerCase(Locale.ROOT).contains("sonyliv"))return "SonyLIV";
   String cached=names.get(p);if(cached!=null)return cached;
@@ -430,6 +453,8 @@ public class Home extends Activity {
     return Arrays.asList(
      "Personalise",
      "Apps & tiles",
+     "Instant Home   ·   "+InstantHome.status(Home.this),
+     "Phone companion   ·   "+(Companion.isRunning()?"Running":"Off"),
      "Sleep timer   ·   "+sleepLabel(),
      "Dusk TV languages",
      "Start on boot   ·   "+(boot?"ON":"OFF"),
@@ -438,17 +463,38 @@ public class Home extends Activity {
    public void onPick(int i,Runnable r){
     if(i==0){look();return;}
     if(i==1){appsAndTiles();return;}
-    if(i==2){
-     int[] opts={0,15,30,60};
+    if(i==2){instantHomeSheet();return;}
+    if(i==3){closeMenu();Companion.showDialog(Home.this);return;}
+    if(i==4){
      int cur=sleepEnd>0?Math.max(1,(int)Math.ceil((sleepEnd-System.currentTimeMillis())/60000.0)):0;
      int next=cur<=0?15:cur<=15?30:cur<=30?60:0;
      setSleep(next);r.run();return;
     }
-    if(i==3){closeMenu();if(!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(Home.this,"Install Dusk TV",0).show();return;}
-    if(i==4){pref.edit().putBoolean("boot",!pref.getBoolean("boot",true)).apply();r.run();return;}
-    if(i==5){closeMenu();openFireTV();}
+    if(i==5){closeMenu();if(!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(Home.this,"Install Dusk TV",0).show();return;}
+    if(i==6){pref.edit().putBoolean("boot",!pref.getBoolean("boot",true)).apply();r.run();return;}
+    if(i==7){closeMenu();openFireTV();}
    }
   },0,null);
+ }
+ void instantHomeSheet(){
+  showSheet("Instant Home",InstantHome.status(this)+" · Hold Back 10s to undo",new LiveMenu(){
+   public List<String> items(){
+    boolean on=InstantHome.enabled(Home.this);
+    return Arrays.asList(
+     (on?"Disable":"Enable")+" Instant Home",
+     "Undo setup (restore stock Home)",
+     "ADB setup note (port 5555 warning)");
+   }
+   public void onPick(int i,Runnable r){
+    if(i==0){InstantHome.setEnabled(Home.this,!InstantHome.enabled(Home.this));r.run();return;}
+    if(i==1){InstantHome.undoAll(Home.this);r.run();return;}
+    if(i==2){
+     new AlertDialog.Builder(Home.this).setTitle("Instant Home Setup")
+      .setMessage("Built-in Guard uses Accessibility Overlay + PendingIntent Alarm launch (no root, no PC required).\n\nOptional evdev helper requires ADB debugging ON (Settings > My Fire TV > Developer Options > ADB Debugging).\n\nWARNING: ADB debugging opens port 5555 on your LAN — use on trusted home Wi-Fi only.\n\nCrash guard auto-pauses for 1h after 3 crashes in 5 min. Hold Back 10s anytime for emergency undo.")
+      .setPositiveButton("OK",null).show();
+    }
+   }
+  },0,this::settingsCard);
  }
  void appsAndTiles(){
   String free=android.text.format.Formatter.formatFileSize(this,android.os.Environment.getDataDirectory().getUsableSpace());

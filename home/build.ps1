@@ -8,7 +8,7 @@ $w="build"
 New-Item -ItemType Directory -Force "$w/classes" | Out-Null
 if (!(Test-Path "$w/key.jks")) { keytool -genkeypair -alias local -keystore "$w/key.jks" -storepass android -keypass android -keyalg RSA -validity 10000 -dname "CN=Dusk Local Debug" }
 & "$b/aapt.exe" package -f -M AndroidManifest.xml -S res -I $sdk -F "$w/base.apk"
-javac -encoding UTF-8 --release 8 -classpath $sdk -d "$w/classes" Home.java
+javac -encoding UTF-8 --release 8 -classpath $sdk -d "$w/classes" Home.java InstantHome.java Companion.java Qr.java
 jar cf "$w/app.jar" -C "$w/classes" .
 & "$b/d8.bat" --min-api 24 --lib $sdk --output $w "$w/app.jar"
 Push-Location $w
