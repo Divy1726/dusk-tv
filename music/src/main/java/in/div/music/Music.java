@@ -667,16 +667,17 @@ public class Music extends Activity {
    }
   });
   input.setOnEditorActionListener((v,a,e)->{d.getButton(-1).performClick();return true;});
+  d.show();
   if(d.getWindow()!=null){
+   d.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
    d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff111726));
    d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
   }
-  d.show();
   input.requestFocus();
-  input.post(()->{
+  input.postDelayed(()->{
    android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
    if(imm!=null)imm.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-  });
+  },120);
  }
 
  void openMenu(){
