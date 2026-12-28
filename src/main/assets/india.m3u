@@ -1,4 +1,4 @@
-#EXTM3U dusk-version=200
+#EXTM3U dusk-version=201
 #EXTINF:-1 tvg-id="DDNews.in@SD" group-title="News" dusk-languages="Hindi" dusk-logo="0" dusk-backup="https://streams.tangotv.in/DDNEWS/ORIGIN/index.m3u8",DD News (1080p)
 https://mumbai-edge.smartplaytv.in/DDNews/index.m3u8
 #EXTINF:-1 tvg-id="AajTak.in@HD" group-title="News" dusk-languages="Hindi" dusk-logo="1" dusk-backup="https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/7b044d82f0bc462b8be3e2dec0bf2bd2/index.m3u8|https://livehub-voidnet.onrender.com/cluster/streamcore/in/AAJTAK_REDIS.m3u8|https://feeds.intoday.in/aajtak/api/master.m3u8",Aaj Tak HD (1080p)
@@ -1495,3 +1495,119 @@ https://ktismaservers.in:3902/live/salvationtvlive.m3u8
 http://103.85.204.205:1935/VISIONMEDIA/live/playlist.m3u8
 #EXTINF:-1 tvg-id="TLC.in@SD" group-title="Lifestyle" dusk-languages="English;Hindi" dusk-logo="689" dusk-backup="http://45.251.32.131:8096/TLC/index.m3u8",TLC (1080p)
 http://45.251.32.131:8096/TLC_HD/index.m3u8
+#EXTINF:-1 tvg-id="StarSportsKhel.in@SD" group-title="Sports" dusk-languages="Hindi;English" dusk-logo="r2b5114a2a45d",Star Sports Khel (1080p)
+http://103.175.73.12:8080/live/151/151_0.m3u8
+#EXTINF:-1 tvg-id="SahanaNews.in@SD" group-title="News" dusk-languages="Hindi" dusk-logo="r3a5450777d5e",Sahana News (720p)
+https://mumt03.tangotv.in/Dsly5z3HSAHANANEWS/index.m3u8
+#EXTINF:-1 tvg-id="Mango.in@SD" group-title="Entertainment" dusk-languages="Hindi" dusk-logo="rd2770fc55f5a",Mango (300p)
+https://stmv6.voxtvhd.com.br/cinehindi/cinehindi/playlist.m3u8
+#EXTINF:-1 tvg-id="RaatdinBangla.in@SD" group-title="News" dusk-languages="Bengali" dusk-logo="rf258a1ee90e6",Raatdin Bangla (720p)
+https://server.playontv.in/raatdinbangla/index.m3u8
+#EXTINF:-1 tvg-id="99TV.in@SD" group-title="News" dusk-languages="Telugu" dusk-logo="r590ea2ff33d8",99TV (576p)
+https://cdn.pishow.tv/ott/live/1211/master.m3u8
+#EXTINF:-1 tvg-id="PunjabPlus.in@SD" group-title="Entertainment" dusk-languages="Punjabi",Punjab Plus (1080p)
+https://punjabplustv.akamaized.net/punjabplustv/master.m3u8
+#EXTINF:-1 tvg-id="OrangeBanglaTV.in@SD" group-title="Music" dusk-languages="Bengali" dusk-logo="r51f264869fbe",Orange Bangla TV (576p)
+https://cdn.pishow.tv/ott/live/1499/master.m3u8
+#EXTINF:-1 tvg-id="Tunes6.in@SD" group-title="Music" dusk-languages="Tamil" dusk-logo="r8326aec9dd87",Tunes 6 (720p)
+https://stream.d6-pro.com/Tunes6music/live/video.m3u8
+#EXTINF:-1 tvg-id="30AGolfKingdom.us@SD" group-title="Sports" dusk-languages="English",30A Golf Kingdom (720p)
+https://30a-tv.com/feeds/vidaa/golf.m3u8
+#EXTINF:-1 tvg-id="ThePetCollective.us@India" group-title="Family" dusk-languages="English" dusk-logo="r744c65b9364f",The Pet Collective India (360p)
+https://the-pet-collective-international-in.samsung.wurl.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="ESPN2.us@SD" group-title="Sports" dusk-languages="English" dusk-backup="http://85.237.89.160:9590/usa-s/ESPN-2-HD/index.m3u8",ESPN 2 (720p)
+http://23.237.104.27:8080/USA_ESPN2/index.m3u8
+#EXTINF:-1 tvg-id="ESPN.us@SD" group-title="Sports" dusk-languages="English" dusk-logo="r6e0a9d00a74d" dusk-backup="http://85.237.89.160:9590/usa-s/ESPN-HD/index.m3u8",ESPN (720p)
+http://23.237.104.27:8080/USA_ESPN1/index.m3u8
+#EXTINF:-1 tvg-id="ESPNU.us@HD" group-title="Sports" dusk-languages="English",ESPNU HD (720p)
+http://85.237.89.160:9590/usa-s/ESPN-U-HD/index.m3u8
+#EXTINF:-1 tvg-id="CricketGold.au@SD" group-title="Sports" dusk-languages="English" dusk-logo="r1139b1d5c844",Cricket Gold (1080p)
+https://streams2.sofast.tv/ptnr-yupptv/title-cricketgold/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/b2048bb8-1686-4432-aa50-647245383e0c/manifest.m3u8
+#EXTINF:-1 tvg-id="ESPN8TheOcho.us@ESPN8TheOchoHD" group-title="Sports" dusk-languages="English" dusk-logo="r68e100110c5b",ESPN8: The Ocho (720p)
+https://d3b6q2ou5kp8ke.cloudfront.net/ESPNTheOcho.m3u8
+#EXTINF:-1 tvg-id="FastFunBox.nl@SD" group-title="Sports" dusk-languages="English",Fast&FunBox (1080p)
+https://dash3.antik.sk/live/test_fast_and_funbox_medium_atk/playlist.m3u8
+#EXTINF:-1 tvg-id="F1Channel.ie@US" group-title="Sports" dusk-languages="English",F1 Channel (360p)
+https://amg12058-c15studio-amg12058c1-lg-us-5787.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="FIFAPlus.uk@UnitedStates" group-title="Sports" dusk-languages="English",FIFA+ United States (360p)
+https://d2w9q46ikgrcwx.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-of5cbk3sav3w5/v1/sysdata_s_p_a_fifa_7/samsungheadend_us/latest/main/hls/playlist.m3u8
+#EXTINF:-1 tvg-id="FIFAPlusWomen.uk@English" group-title="Sports" dusk-languages="English",FIFA+ Women (360p)
+https://cffda8ff.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/U2Ftc3VuZy1nYl9GSUZBUGx1c3dvbWVuX0hMUw/playlist.m3u8
+#EXTINF:-1 tvg-id="FloHockey.us@HD" group-title="Sports" dusk-languages="English" dusk-logo="r10c29e018727",FloHockey (240p)
+https://amg02278-amg02278c2-flosports-worldwide-9916.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="FoxSports1.us@HD" group-title="Sports" dusk-languages="English",Fox Sports 1 (720p)
+http://85.237.89.160:9590/usa-s/FOX-SPORTS-1/index.m3u8
+#EXTINF:-1 tvg-id="FloRacing.us@HD" group-title="Sports" dusk-languages="English" dusk-logo="r72f5ca3e825b",FloRacing (240p)
+https://amg02278-amg02278c1-flosports-worldwide-7592.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="FoxSportsNews.au@SD" group-title="Sports" dusk-languages="English",Fox Sports News (1080p)
+https://skynewsau-live-premium.akamaized.net/hls/live/2105307/foxsportsnews/live_1080p.m3u8
+#EXTINF:-1 tvg-id="FITE247.us@SD" group-title="Sports" dusk-languages="English",FITE 24/7 (1080p)
+https://d3d85c7qkywguj.cloudfront.net/scheduler/scheduleMaster/263.m3u8
+#EXTINF:-1 tvg-id="FoxSports2.us@HD" group-title="Sports" dusk-languages="English" dusk-logo="r43a5d44aa0c1",Fox Sports 2 (1080p)
+http://23.237.104.27:8080/USA_FS1/index.m3u8
+#EXTINF:-1 tvg-id="GamePlus.ca@SD" group-title="Sports" dusk-languages="English",Game+ (720p)
+https://a-cdn.klowdtv.com/live2/fntsy_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="HBCUGOSports.us@SD" group-title="Sports" dusk-languages="English",HBCU-GO Sports (720p)
+https://a-cdn.klowdtv.com/live3/hbcugo_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="GloryKickboxing.us@Poland" group-title="Sports" dusk-languages="English",Glory Kickboxing Poland (360p)
+https://6f972d29.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWV1X0dsb3J5S2lja2JveGluZ19ITFM/playlist.m3u8
+#EXTINF:-1 tvg-id="FUELTV.pt@US" group-title="Sports" dusk-languages="English",FUEL TV US (240p)
+https://amg01074-fueltv-amg01074c1-firetv-us-3150.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="FTFSports.us@SD" group-title="Sports" dusk-languages="English",FTF Sports (360p)
+https://1593604785.rsc.cdn77.org/FTF/FTF_SCTE.m3u8
+#EXTINF:-1 tvg-id="InTrouble.nl@SD" group-title="Sports" dusk-languages="English",InTrouble (360p)
+https://amg00861-amg00861c6-stirr-us-8229.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="LacrosseTV.us@SD" group-title="Sports" dusk-languages="English" dusk-logo="r3b3d31f5048a",Lacrosse TV (720p)
+https://a-cdn.klowdtv.com/live2/lsn_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="MpiraTV.mw@SD" group-title="Sports" dusk-languages="English",Mpira TV (1080p)
+https://dm5q5evajzvnz.cloudfront.net/v1/manifest/3722c60a815c199d9c0ef36c5b73da68a62b09d1/pb-svz5xbnmxjdsz/93a2b497-526d-4838-8e13-a059766eecb5/0.m3u8
+#EXTINF:-1 tvg-id="MMATVcom.ru@SD" group-title="Sports" dusk-languages="English",MMA-TV.com (360p)
+https://streams2.sofast.tv/vglive-sk-462904/playlist.m3u8
+#EXTINF:-1 tvg-id="NBATV.us@SD" group-title="Sports" dusk-languages="English",NBA TV (1080p)
+http://23.237.104.106:8080/USA_NBA/index.m3u8
+#EXTINF:-1 tvg-id="NauticalChannel.it@SD" group-title="Sports" dusk-languages="English",Nautical Channel (720p)
+https://a-cdn.klowdtv.com/live2/nautical_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="NFLNetwork.us@SD" group-title="Sports" dusk-languages="English",NFL Network (1080p)
+http://23.237.104.27:8080/USA_NFL_NETWORK/index.m3u8
+#EXTINF:-1 tvg-id="NHLAntenaPlay.ro@SD" group-title="Sports" dusk-languages="English",NHL AntenaPlay (720p)
+https://stream1.antenaplay.ro/promo/nhl-27-2812/chunklist.m3u8
+#EXTINF:-1 tvg-id="NFLChannel.us@SD" group-title="Sports" dusk-languages="English",NFL Channel (576p)
+https://jmp2.uk/plu-5ced7d5df64be98e07ed47b6.m3u8
+#EXTINF:-1 tvg-id="PlutoTVHandbollLive.se@SE" group-title="Sports" dusk-languages="English" dusk-logo="rb5d58275c29f",Pluto TV Handboll Live (360p)
+https://jmp2.uk/plu-686faf533ffa5e0c912688e7.m3u8
+#EXTINF:-1 tvg-id="PlutoTVSnooker900.us@CA" group-title="Sports" dusk-languages="English" dusk-logo="rfa69b34584e4" dusk-backup="https://jmp2.uk/plu-68ac55bb3efb41cd979a65ec.m3u8",Pluto TV Snooker 900 (360p)
+https://jmp2.uk/plu-639b4f75d3d35c0007d37b30.m3u8
+#EXTINF:-1 tvg-id="RealMadridTVEnglish.es@SD" group-title="Sports" dusk-languages="English" dusk-backup="https://rmtv.akamaized.net/hls/live/2043154/rmtv-en-web/master.m3u8",Real Madrid TV English (1080p)
+http://88.212.15.50/live/real_madrid_tv/index.m3u8
+#EXTINF:-1 tvg-id="PlutoTVSport.se@DK" group-title="Sports" dusk-languages="English" dusk-logo="r248c844094b8",Pluto TV Sport (576p)
+https://jmp2.uk/plu-6357f3de3643ba0007bc0b50.m3u8
+#EXTINF:-1 tvg-id="RacerSelect.us@SD" group-title="Sports" dusk-languages="English",Racer Select (480p)
+https://amg00378-amg00378c4-freelivesports-emea-5637.playouts.now.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="RightNowTV.us@SD" group-title="Sports" dusk-languages="English",Right Now TV (720p)
+https://a-cdn.klowdtv.com/live2/rightnowtv_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="RedBullTV.at@US" group-title="Sports" dusk-languages="English" dusk-logo="r033ef7b0c056" dusk-backup="https://db34cc6127ac459db55cab5f97cd66b9.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-680-WORBAUENFAST-WHALETVPLUS/680/whaletvplus/hls/master/playlist.m3u8",Red Bull TV US (720p)
+https://0b73ace69ebb45eaa249bb87837cb958.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-644-WORBUSENFAST-LG_US/644/lgtv/hls/master/playlist.m3u8
+#EXTINF:-1 tvg-id="SkyRacing1.au@SD" group-title="Sports" dusk-languages="English",Sky Racing 1 (720p)
+https://636ffd31f0e12.streamlock.net/RacingStream1/RacingStream1/playlist.m3u8
+#EXTINF:-1 tvg-id="SetantaSportsPlusGeorgia.ge@SD" group-title="Sports" dusk-languages="English",Setanta Sports+ Georgia (1080p)
+http://85.117.61.84/setanta2/index.m3u8
+#EXTINF:-1 tvg-id="SECNetwork.us@SD" group-title="Sports" dusk-languages="English",SEC Network (720p)
+http://23.237.104.106:8080/USA_SEC_NETWORK/index.m3u8
+#EXTINF:-1 tvg-id="SportsFirstTV.us@SD" group-title="Sports" dusk-languages="English",Sports First TV (1080p)
+https://do5w74cshknmq.cloudfront.net/scheduler/scheduleMaster/442.m3u8
+#EXTINF:-1 tvg-id="SwerveSports.us@SD" group-title="Sports" dusk-languages="English",Swerve Sports (720p)
+https://a-cdn.klowdtv.com/live3/swervewomenssports_720p/playlist.m3u8
+#EXTINF:-1 tvg-id="Strongman.us@UK" group-title="Sports" dusk-languages="English",Strongman UK (360p)
+https://rightsboosterltd-scl-1-eu.rakuten.wurl.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="TennisChannel2.us@SD" group-title="Sports" dusk-languages="English" dusk-logo="r3cea9f3810ae",Tennis Channel 2 (1080p)
+https://mumbai-edge.smartplaytv.in/Tennis2/index.m3u8
+#EXTINF:-1 tvg-id="TraceSportStars.fr@HD" group-title="Sports" dusk-languages="English",Trace Sport Stars (360p)
+https://lightning-tracesport-samsungau.amagi.tv/playlist.m3u8
+#EXTINF:-1 tvg-id="TVSBoxing.us@SD" group-title="Sports" dusk-languages="English",TVS Boxing (360p)
+https://rpn.bozztv.com/gusa/gusa-tvsboxing/index.m3u8
+#EXTINF:-1 tvg-id="TSNTheOcho.ca@SD" group-title="Sports" dusk-languages="English" dusk-logo="r8eb134a5e4e5",TSN The Ocho (360p)
+https://d3pnbvng3bx2nj.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-rds8g35qfqrnv/TSN_The_Ocho.m3u8
+#EXTINF:-1 tvg-id="DDKashir.in@SD" group-title="General" dusk-languages="Hindi;Kashmiri",DD Kashir (576p)
+https://fta.ektv.in/live/248/master.m3u8
+#EXTINF:-1 tvg-id="GulistanNews.in@SD" group-title="News" dusk-languages="Punjabi" dusk-logo="r18b4c85ebc92",Gulistan News (576p)
+https://fta.ektv.in/live/427/master.m3u8
