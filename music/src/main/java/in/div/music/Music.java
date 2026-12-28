@@ -615,14 +615,18 @@ public class Music extends Activity {
  }
 
  void openSearch(){
-  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(28,24,28,24);
+  LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setPadding(28,22,28,16);
+  android.graphics.drawable.GradientDrawable boxBg=new android.graphics.drawable.GradientDrawable();
+  boxBg.setColor(0xff182034);boxBg.setCornerRadius(16);boxBg.setStroke(2,(accent()&0xffffff)|0x88000000);
   EditText input=new EditText(this);
-  input.setHint("Search any song, artist, or mood");input.setSingleLine();input.setText(query);input.selectAll();
-  input.setTextColor(Color.WHITE);input.setHintTextColor(0xff94a3b8);
+  input.setHint("Speak (Mic) or type song, artist, mood");input.setSingleLine();
+  input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+  input.setText(query);input.selectAll();input.setPadding(22,16,22,16);
+  input.setTextColor(Color.WHITE);input.setHintTextColor(0xff94a3b8);input.setBackground(boxBg);
   root.addView(input);
 
   ArrayList<String> sugData=new ArrayList<>();
-  ListView sugList=new ListView(this);sugList.setDividerHeight(0);
+  ListView sugList=new ListView(this);sugList.setDividerHeight(0);sugList.setPadding(0,10,0,0);
   ArrayAdapter<String> sugAd=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,sugData){
    public View getView(int i,View v,ViewGroup g){
     TextView tv=(TextView)super.getView(i,v,g);
@@ -631,19 +635,19 @@ public class Music extends Activity {
    }
   };
   sugList.setAdapter(sugAd);
-  root.addView(sugList,new LinearLayout.LayoutParams(-1,260));
+  root.addView(sugList,new LinearLayout.LayoutParams(-1,240));
 
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Search YouTube Music").setView(root)
    .setPositiveButton("Search",(x,i)->{
     String q=input.getText().toString().trim();
     if(q.isEmpty())return;
-    query=q;tab=0;cursor=0;rail=false;fetchTracks(q);
+    query=q;tab=0;cursor=0;rail=false;playerFocus=false;fetchTracks(q);
    })
    .setNegativeButton("Cancel",(x,i)->{if(tracks.isEmpty())loadTab(2);}).create();
 
   sugList.setOnItemClickListener((v,b,i,l)->{
    String q=sugData.get(i);d.dismiss();
-   query=q;tab=0;cursor=0;rail=false;fetchTracks(q);
+   query=q;tab=0;cursor=0;rail=false;playerFocus=false;fetchTracks(q);
   });
   final Runnable[] pendingSug=new Runnable[1];
   input.addTextChangedListener(new TextWatcher(){
@@ -663,9 +667,16 @@ public class Music extends Activity {
    }
   });
   input.setOnEditorActionListener((v,a,e)->{d.getButton(-1).performClick();return true;});
+  if(d.getWindow()!=null){
+   d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff111726));
+   d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+  }
   d.show();
-  if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
   input.requestFocus();
+  input.post(()->{
+   android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+   if(imm!=null)imm.showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+  });
  }
 
  void openMenu(){
