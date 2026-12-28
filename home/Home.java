@@ -84,11 +84,17 @@ public class Home extends Activity {
   try{
    List<android.media.session.MediaController> list=msm.getActiveSessions(new ComponentName(this,Media.class));
    if(list!=null&&!list.isEmpty()){
+    android.media.session.MediaController paused=null,titled=null;
     for(android.media.session.MediaController mc:list){
      android.media.session.PlaybackState st=mc.getPlaybackState();
-     if(st!=null&&st.getState()==android.media.session.PlaybackState.STATE_PLAYING){activeCtrl=mc;break;}
+     android.media.MediaMetadata md=mc.getMetadata();
+     int sc=st!=null?st.getState():0;
+     boolean hasMeta=md!=null&&(md.getText(android.media.MediaMetadata.METADATA_KEY_TITLE)!=null||md.getDescription().getTitle()!=null);
+     if(sc==android.media.session.PlaybackState.STATE_PLAYING){activeCtrl=mc;break;}
+     if(paused==null&&sc==android.media.session.PlaybackState.STATE_PAUSED&&hasMeta)paused=mc;
+     if(titled==null&&hasMeta)titled=mc;
     }
-    if(activeCtrl==null)activeCtrl=list.get(0);
+    if(activeCtrl==null)activeCtrl=paused!=null?paused:(titled!=null?titled:list.get(0));
     activeCtrl.registerCallback(mediaCb);
    }
   }catch(Exception ignored){}
@@ -100,8 +106,11 @@ public class Home extends Activity {
    String pkg=activeCtrl.getPackageName();
    android.media.MediaMetadata m=activeCtrl.getMetadata();
    if(m!=null){
+    android.media.MediaDescription desc=m.getDescription();
     CharSequence ct=m.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
+    if(ct==null&&desc!=null)ct=desc.getTitle();
     CharSequence ca=m.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+    if(ca==null&&desc!=null)ca=desc.getSubtitle();
     CharSequence cal=m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM);
     if(ct!=null)t=ct.toString();
     if(ca!=null)s=ca.toString();
@@ -110,11 +119,13 @@ public class Home extends Activity {
     art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+    if(art==null&&desc!=null)art=desc.getIconBitmap();
     if(art==null){
-     CharSequence cu=m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
-     if(cu==null)cu=m.getText(android.media.MediaMetadata.METADATA_KEY_ART_URI);
-     if(cu==null)cu=m.getText(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
-     if(cu!=null)artUri=cu.toString();
+     String su=m.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+     if(su==null||su.isEmpty())su=m.getString(android.media.MediaMetadata.METADATA_KEY_ART_URI);
+     if(su==null||su.isEmpty())su=m.getString(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+     if((su==null||su.isEmpty())&&desc!=null&&desc.getIconUri()!=null)su=desc.getIconUri().toString();
+     if(su!=null)artUri=su;
     }
    }
    android.media.session.PlaybackState st=activeCtrl.getPlaybackState();
@@ -130,14 +141,25 @@ public class Home extends Activity {
      try{
       if(u.startsWith("http://")||u.startsWith("https://")){
        java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(u).openConnection();
-       c.setConnectTimeout(5000);c.setReadTimeout(7000);
-       try(java.io.InputStream in=c.getInputStream()){bmp=BitmapFactory.decodeStream(in);}finally{c.disconnect();}
+       c.setInstanceFollowRedirects(true);
+       c.setRequestProperty("User-Agent","Mozilla/5.0");
+       c.setConnectTimeout(6000);c.setReadTimeout(8000);
+       try(java.io.InputStream in=c.getInputStream()){
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inPreferredConfig=Bitmap.Config.RGB_565;
+        bmp=BitmapFactory.decodeStream(in,null,o);
+       }finally{c.disconnect();}
       }else{
-       try(java.io.InputStream in=getContentResolver().openInputStream(android.net.Uri.parse(u))){if(in!=null)bmp=BitmapFactory.decodeStream(in);}
+       try(java.io.InputStream in=getContentResolver().openInputStream(android.net.Uri.parse(u))){
+        if(in!=null)bmp=BitmapFactory.decodeStream(in);
+       }
       }
      }catch(Exception ignored){}
      final Bitmap out=bmp;
-     runOnUiThread(()->{if(u.equals(lastArtUri)&&out!=null){cachedArt=out;mediaArt=out;if(board!=null)board.invalidate();}});
+     runOnUiThread(()->{
+      if(!u.equals(lastArtUri))return;
+      if(out!=null){cachedArt=out;mediaArt=out;if(board!=null)board.invalidate();}
+      else{lastArtUri="";}
+     });
     }).start();
    }
   }else if(art!=null){lastArtUri="";cachedArt=null;}
@@ -147,19 +169,25 @@ public class Home extends Activity {
  }
  void mediaSend(int idx){
   int code=idx==0?KeyEvent.KEYCODE_MEDIA_PREVIOUS:idx==1?KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:KeyEvent.KEYCODE_MEDIA_NEXT;
+  if(activeCtrl==null)mediaSync();
   if(activeCtrl!=null){
-   android.media.session.MediaController.TransportControls tc=activeCtrl.getTransportControls();
-   if(idx==0)tc.skipToPrevious();
-   else if(idx==2)tc.skipToNext();
-   else if(mediaPlaying)tc.pause();else tc.play();
-   board.postDelayed(this::mediaSync,idx==1?220:520);return;
+   android.media.session.PlaybackState st=activeCtrl.getPlaybackState();
+   long acts=st!=null?st.getActions():0;
+   long need=idx==0?android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS:idx==2?android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT:0;
+   if(need==0||acts==0||(acts&need)!=0){
+    android.media.session.MediaController.TransportControls tc=activeCtrl.getTransportControls();
+    if(idx==0)tc.skipToPrevious();
+    else if(idx==2)tc.skipToNext();
+    else if(mediaPlaying)tc.pause();else tc.play();
+    board.postDelayed(this::mediaSync,idx==1?220:520);return;
+   }
   }
   if(audio==null)audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
   if(audio!=null){
    long now=android.os.SystemClock.uptimeMillis();
    audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0));
    audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_UP,code,0));
-   board.postDelayed(this::mediaUpdate,220);
+   board.postDelayed(this::mediaSync,idx==1?220:520);
   }
  }
  protected void onPause(){active=false;activeHome=null;if(activeCtrl!=null){try{activeCtrl.unregisterCallback(mediaCb);}catch(Exception ignored){}}board.removeCallbacks(board.tick);super.onPause();}
