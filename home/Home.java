@@ -36,12 +36,43 @@ public class Home extends Activity {
  android.media.AudioManager audio;
  android.media.session.MediaSessionManager msm;
  android.media.session.MediaController activeCtrl;
- String mediaTitle="",mediaSub="";
+ String mediaTitle="",mediaSub="",mediaNext="";
  Bitmap mediaArt;
  boolean mediaPlaying,mediaFocus;
  long mediaPos,mediaDur;
  float discAngle;
  int mediaBtn=1;
+ long sleepEnd=0;
+ final Runnable sleepTask=()->{
+  sleepEnd=0;
+  if(activeCtrl!=null){try{activeCtrl.getTransportControls().pause();}catch(Exception ignored){}}
+  if(audio==null)audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+  if(audio!=null){
+   long now=android.os.SystemClock.uptimeMillis();
+   audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PAUSE,0));
+   audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PAUSE,0));
+  }
+  if(board!=null){board.postDelayed(this::mediaSync,220);board.invalidate();}
+ };
+ String sleepLabel(){
+  if(sleepEnd<=0)return "Off";
+  long rem=sleepEnd-System.currentTimeMillis();
+  if(rem<=0){sleepEnd=0;return "Off";}
+  return Math.max(1,(int)Math.ceil(rem/60000.0))+"m";
+ }
+ void setSleep(int mins){
+  if(board!=null)board.removeCallbacks(sleepTask);
+  if(mins<=0){sleepEnd=0;}
+  else{sleepEnd=System.currentTimeMillis()+mins*60000L;if(board!=null)board.postDelayed(sleepTask,mins*60000L);}
+  if(board!=null)board.invalidate();
+ }
+ boolean online(){
+  try{
+   android.net.ConnectivityManager cm=(android.net.ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+   android.net.NetworkInfo ni=cm!=null?cm.getActiveNetworkInfo():null;
+   return ni!=null&&ni.isConnected();
+  }catch(Exception e){return true;}
+ }
  final android.media.session.MediaController.Callback mediaCb=new android.media.session.MediaController.Callback(){
   public void onPlaybackStateChanged(android.media.session.PlaybackState s){mediaUpdate();}
   public void onMetadataChanged(android.media.MediaMetadata m){mediaUpdate();}
@@ -64,14 +95,16 @@ public class Home extends Activity {
   mediaUpdate();
  }
  void mediaUpdate(){
-  String t="",s="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();long mp=0,md=0;
+  String t="",s="",nx="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();long mp=0,md=0;
   if(activeCtrl!=null){
    android.media.MediaMetadata m=activeCtrl.getMetadata();
    if(m!=null){
     CharSequence ct=m.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
     CharSequence ca=m.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+    CharSequence cal=m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM);
     if(ct!=null)t=ct.toString();
     if(ca!=null)s=ca.toString();
+    if(cal!=null)nx=cal.toString();
     md=m.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
     art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
@@ -81,7 +114,8 @@ public class Home extends Activity {
    if(st!=null){play=st.getState()==android.media.session.PlaybackState.STATE_PLAYING;mp=st.getPosition();}
    if(t.isEmpty())t=name(activeCtrl.getPackageName());
   }
-  mediaTitle=t;mediaSub=s;mediaArt=art;mediaPlaying=play;mediaPos=mp;mediaDur=md;
+  if(nx.equals(t))nx="";
+  mediaTitle=t;mediaSub=s;mediaNext=nx;mediaArt=art;mediaPlaying=play;mediaPos=mp;mediaDur=md;
   if(board!=null)board.invalidate();
  }
  void mediaSend(int idx){
@@ -341,6 +375,7 @@ public class Home extends Activity {
     return Arrays.asList(
      "Personalise",
      "Apps & tiles",
+     "Sleep timer   ·   "+sleepLabel(),
      "Dusk TV languages",
      "Start on boot   ·   "+(boot?"ON":"OFF"),
      "Open Amazon Fire TV");
@@ -348,9 +383,15 @@ public class Home extends Activity {
    public void onPick(int i,Runnable r){
     if(i==0){look();return;}
     if(i==1){appsAndTiles();return;}
-    if(i==2){closeMenu();if(!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(Home.this,"Install Dusk TV",0).show();return;}
-    if(i==3){pref.edit().putBoolean("boot",!pref.getBoolean("boot",true)).apply();r.run();return;}
-    if(i==4){closeMenu();openFireTV();}
+    if(i==2){
+     int[] opts={0,15,30,60};
+     int cur=sleepEnd>0?Math.max(1,(int)Math.ceil((sleepEnd-System.currentTimeMillis())/60000.0)):0;
+     int next=cur<=0?15:cur<=15?30:cur<=30?60:0;
+     setSleep(next);r.run();return;
+    }
+    if(i==3){closeMenu();if(!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(Home.this,"Install Dusk TV",0).show();return;}
+    if(i==4){pref.edit().putBoolean("boot",!pref.getBoolean("boot",true)).apply();r.run();return;}
+    if(i==5){closeMenu();openFireTV();}
    }
   },0,null);
  }
@@ -663,7 +704,14 @@ public class Home extends Activity {
    String desc=code==0?"Clear":code<=2?"Partly cloudy":code==3?"Cloudy":code<=48?"Fog":code<71?"Rain":code<80?"Snow":code<95?"Showers":"Storm";
    String line=place+"  ·  "+(valid?(age()>3600000?"Saved":desc):busy?"Updating":"Unavailable");
    p.setTypeface(Typeface.DEFAULT);p.setTextSize(21);
-   label(line,1200-p.measureText(line),155,21,0xfff1eefb,false);
+   float lw=p.measureText(line);
+   label(line,1200-lw,155,21,0xfff1eefb,false);
+   p.setColor(online()?0xff68e89e:0xffe86b6b);c.drawCircle(1200-lw-14,148,4.2f,p);
+   if(sleepEnd>System.currentTimeMillis()){
+    String sb="Sleep "+sleepLabel();p.setTextSize(13.5f);float sw=p.measureText(sb)+20;
+    box(1200-sw,168,sw,24,12,0x44000000);
+    label(sb,1200-sw+10,184.5f,13.5f,0xffffd281,true);
+   }
    p.setTypeface(Typeface.create("sans-serif-medium",0));p.setTextSize(44);float x=1200-p.measureText(info);
    label(info,x,117,44,Color.WHITE,true);
    if(!valid)return;
@@ -711,6 +759,15 @@ public class Home extends Activity {
    if(shown("weather"))weather();
    float slide=ease(changed,205);
    boolean animating=slide<1;
+   if(shown("motion")&&wall()<5){
+    double mt=System.currentTimeMillis()*0.0022;
+    for(int i=0;i<22;i++){
+     float sx=(i*173+57)%1240+20,sy=(i*61+29)%220+16;
+     int al=(int)(44+68*(0.5+0.5*Math.sin(mt+i*1.7)));
+     p.setColor((al<<24)|0xffffff);c.drawCircle(sx,sy,(i%3==0)?1.8f:1.1f,p);
+    }
+    animating=true;
+   }
    int n=Math.min(4,pins.size()),first=Math.max(0,Math.min(pos-1,pins.size()-n));
    float cw=n<=2?310:n==3?300:258,ch=152,gap=n<=2?344:n==3?330:286;
    for(int i=0;i<n;i++){
@@ -804,36 +861,49 @@ public class Home extends Activity {
      p.setTextSize(21);p.setTypeface(Typeface.create("sans-serif-medium",0));
      while(p.measureText(mt)>mw-206)mt=mt.substring(0,mt.length()-1);
      if(mb==1)p.setShadowLayer(6,0,2,0xbb000000);
-     label(mt,mx+184,my+52,21,white,true);
+     boolean hasNext=!mediaNext.isEmpty();
+     label(mt,mx+184,my+(hasNext?40:52),21,white,true);
      if(!mediaSub.isEmpty()){
       String ms=mediaSub;p.setTextSize(14);p.setTypeface(Typeface.DEFAULT);
       while(p.measureText(ms)>mw-206)ms=ms.substring(0,ms.length()-1);
-      label(ms,mx+184,my+75,14,0xd8ebf2ff,false);
+      label(ms,mx+184,my+(hasNext?62:75),14,0xd8ebf2ff,false);
+     }
+     if(hasNext){
+      String nx="UP NEXT · "+mediaNext;p.setTextSize(12.5f);p.setTypeface(Typeface.DEFAULT);
+      while(p.measureText(nx)>mw-206)nx=nx.substring(0,nx.length()-1);
+      label(nx,mx+184,my+82,12.5f,0xccffd281,false);
      }
      p.setShadowLayer(0,0,0,0);
-     box(mx+184,my+92,260,3.5f,2,0x33ffffff);
+     float py=my+(hasNext?96:92);
+     box(mx+184,py,260,3.5f,2,0x33ffffff);
      if(mediaDur>0&&mediaPos>0){
       float pct=Math.min(1f,mediaPos/(float)mediaDur);
-      box(mx+184,my+92,Math.max(8,260*pct),3.5f,2,accent());
+      box(mx+184,py,Math.max(8,260*pct),3.5f,2,accent());
      }
-     for(int b=0;b<3;b++)drawMediaBtn(mx+206+b*54,my+128,b,mediaFocus&&mediaBtn==b);
+     for(int b=0;b<3;b++)drawMediaBtn(mx+206+b*54,my+(hasNext?130:128),b,mediaFocus&&mediaBtn==b);
     }else if(mm==1){
      float mw=292,mh=252,mx=640-mw/2,my=172;
      drawMediaBox(mx,my,mw,mh,28,mb);
      if(mediaPlaying){discAngle=(discAngle+1.4f)%360f;animating=true;}
-     drawTurntable(640,my+74,58);
+     boolean hasNext=!mediaNext.isEmpty();
+     drawTurntable(640,my+(hasNext?70:74),58);
      String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"No active media"):mediaTitle;
      p.setTextSize(18.5f);p.setTypeface(Typeface.create("sans-serif-medium",0));
      while(p.measureText(mt)>mw-40)mt=mt.substring(0,mt.length()-1);
      if(mb==1)p.setShadowLayer(6,0,2,0xbb000000);
-     label(mt,640-p.measureText(mt)/2,my+160,18.5f,white,true);
+     label(mt,640-p.measureText(mt)/2,my+(hasNext?150:160),18.5f,white,true);
      if(!mediaSub.isEmpty()){
       String ms=mediaSub;p.setTextSize(13);p.setTypeface(Typeface.DEFAULT);
       while(p.measureText(ms)>mw-44)ms=ms.substring(0,ms.length()-1);
-      label(ms,640-p.measureText(ms)/2,my+180,13,0xd0dce6f8,false);
+      label(ms,640-p.measureText(ms)/2,my+(hasNext?169:180),13,0xd0dce6f8,false);
+     }
+     if(hasNext){
+      String nx="Next: "+mediaNext;p.setTextSize(11.5f);p.setTypeface(Typeface.DEFAULT);
+      while(p.measureText(nx)>mw-44)nx=nx.substring(0,nx.length()-1);
+      label(nx,640-p.measureText(nx)/2,my+188,11.5f,0xccffd281,false);
      }
      p.setShadowLayer(0,0,0,0);
-     for(int b=0;b<3;b++)drawMediaBtn(640+(b-1)*56,my+216,b,mediaFocus&&mediaBtn==b);
+     for(int b=0;b<3;b++)drawMediaBtn(640+(b-1)*56,my+(hasNext?221:216),b,mediaFocus&&mediaBtn==b);
     }else{
      float mw=500,mh=54,mx=640-mw/2,my=372;
      drawMediaBox(mx,my,mw,mh,27,mb);

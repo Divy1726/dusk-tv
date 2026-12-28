@@ -100,9 +100,15 @@ public class Music extends Activity {
    long pos=mp!=null&&state==PlaybackState.STATE_PLAYING?mp.getCurrentPosition():0;
    session.setPlaybackState(new PlaybackState.Builder().setActions(actions).setState(state,pos,1f).build());
    if(current!=null){
+    String upNext="";
+    if(queue.size()>1){
+     int ni=(index+1)%queue.size();
+     if(ni!=index)upNext=queue.get(ni).title;
+    }
     android.media.MediaMetadata.Builder mb=new android.media.MediaMetadata.Builder()
      .putString(android.media.MediaMetadata.METADATA_KEY_TITLE,current.title)
-     .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST,current.artist);
+     .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST,current.artist)
+     .putString(android.media.MediaMetadata.METADATA_KEY_ALBUM,upNext);
     if(mp!=null&&state==PlaybackState.STATE_PLAYING&&mp.getDuration()>0)mb.putLong(android.media.MediaMetadata.METADATA_KEY_DURATION,mp.getDuration());
     if(currentArt!=null)mb.putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART,currentArt);
     session.setMetadata(mb.build());
@@ -486,7 +492,7 @@ public class Music extends Activity {
  ArrayList<Track> tracks=new ArrayList<>(),favs=new ArrayList<>(),recent=new ArrayList<>();
  ArrayList<String> plNames=new ArrayList<>(),plUrls=new ArrayList<>();
  int tab=2,cursor=2,pos=0,plIndex=0;
- boolean rail=false,loading=false;
+ boolean rail=false,loading=false,ambient=false;
  String query="",playlistUrl="",err="";
  Board board;
  final ExecutorService io=Executors.newFixedThreadPool(2);
@@ -663,6 +669,8 @@ public class Music extends Activity {
   boolean rad=ps==null||ps.autoRadio;
   String[] repNames={"Off","All","One"};
   ArrayList<String> opts=new ArrayList<>(Arrays.asList(
+   "Ambient Vinyl View   ·   "+(ambient?"On":"Off"),
+   "Up Next Queue",
    "Shuffle   ·   "+(sh?"On":"Off"),
    "Repeat   ·   "+repNames[rep],
    "Auto-Radio   ·   "+(rad?"On":"Off"),
@@ -671,17 +679,33 @@ public class Music extends Activity {
   ));
   AlertDialog d=new AlertDialog.Builder(this).setTitle("Dusk Music Options")
    .setItems(opts.toArray(new String[0]),(x,i)->{
+    if(i==0){ambient=!ambient;rail=false;redraw();return;}
     if(ps==null)return;
-    if(i==0){ps.shuffleOn=!ps.shuffleOn;if(ps.shuffleOn)ps.shuffleRemaining();redraw();}
-    if(i==1){ps.repeatMode=(ps.repeatMode+1)%3;redraw();}
-    if(i==2){ps.autoRadio=!ps.autoRadio;redraw();}
-    if(i==3)openPlaylistsSheet();
-    if(i==4&&!tracks.isEmpty()){
+    if(i==1){openQueueSheet();return;}
+    if(i==2){ps.shuffleOn=!ps.shuffleOn;if(ps.shuffleOn)ps.shuffleRemaining();redraw();}
+    if(i==3){ps.repeatMode=(ps.repeatMode+1)%3;redraw();}
+    if(i==4){ps.autoRadio=!ps.autoRadio;redraw();}
+    if(i==5)openPlaylistsSheet();
+    if(i==6&&!tracks.isEmpty()){
      ArrayList<Track> copy=new ArrayList<>(tracks);
      Collections.shuffle(copy);
      ps.playQueue(copy,0,tab!=2);
     }
    }).create();
+  d.show();
+  if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
+ }
+
+ void openQueueSheet(){
+  PlayerService ps=PlayerService.instance;
+  if(ps==null||ps.queue.isEmpty()){Toast.makeText(this,"Queue is empty",Toast.LENGTH_SHORT).show();return;}
+  ArrayList<String> items=new ArrayList<>();
+  for(int i=0;i<ps.queue.size();i++){
+   Track t=ps.queue.get(i);
+   items.add((i==ps.index?"▶  ":"")+(i+1)+". "+t.title+(t.artist.isEmpty()?"":" — "+t.artist));
+  }
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("Up Next Queue")
+   .setItems(items.toArray(new String[0]),(x,i)->ps.playQueue(ps.queue,i,tab!=2)).create();
   d.show();
   if(d.getWindow()!=null)d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff141926));
  }
@@ -769,6 +793,7 @@ public class Music extends Activity {
   return super.onKeyUp(k,e);
  }
  public void onBackPressed(){
+  if(ambient){ambient=false;redraw();return;}
   if(rail){rail=false;cursor=tab;redraw();return;}
   finish();
  }
@@ -815,6 +840,10 @@ public class Music extends Activity {
    PlayerService ps=PlayerService.instance;
    Track now=ps!=null?ps.current:null;
    boolean playing=ps!=null&&ps.state==PlaybackState.STATE_PLAYING;
+   if(ambient){
+    drawAmbient(cv,ps,now,playing);
+    return;
+   }
 
    int count=7,offset=Math.max(0,Math.min(pos-count/2,tracks.size()-count));
    for(int i=offset;i<Math.min(tracks.size(),offset+count);i++){
@@ -891,5 +920,55 @@ public class Music extends Activity {
    txt(cv,"←  Tabs     •     ↑ ↓  Browse     •     OK  Play     •     Hold OK  ★     •     Menu  Shuffle / Repeat / Playlists",296,684,15,SOFT,false,944);
   }
   String fmt(int s){return (s/60)+":"+(s%60<10?"0":"")+(s%60);}
+  void drawAmbient(Canvas cv,PlayerService ps,Track now,boolean playing){
+   p.setShader(new LinearGradient(0,0,0,720,0xff181c24,0xff090b10,Shader.TileMode.CLAMP));
+   cv.drawRect(0,0,1280,720,p);p.setShader(null);
+   p.setShader(new RadialGradient(640,260,520,0x22ffffff,0,Shader.TileMode.CLAMP));
+   cv.drawRect(0,0,1280,720,p);p.setShader(null);
+   float dx=640,dy=262,dr=146;
+   if(playing){spin=(spin+1.1f)%360f;postInvalidateOnAnimation();}
+   cv.save();cv.translate(dx,dy);cv.rotate(spin);
+   p.setColor(0xff0b0d13);cv.drawCircle(0,0,dr,p);
+   Bitmap art=ps!=null&&ps.currentArt!=null?ps.currentArt:(now!=null?thumbs.get(now.id):null);
+   if(art!=null){
+    cv.save();Path cl=new Path();cl.addCircle(0,0,dr-9,Path.Direction.CW);cv.clipPath(cl);
+    cv.drawBitmap(art,null,new RectF(-(dr-9),-(dr-9),dr-9,dr-9),p);cv.restore();
+   }else{
+    p.setShader(new LinearGradient(-dr,-dr,dr,dr,0xff2b3140,0xff171b24,Shader.TileMode.CLAMP));
+    cv.drawCircle(0,0,dr-9,p);p.setShader(null);
+    p.setColor(ACCENT);cv.drawCircle(-10,20,16,p);cv.drawRect(0,-36,10,20,p);cv.drawRect(0,-36,30,-26,p);
+   }
+   p.setStyle(Paint.Style.STROKE);p.setColor(0x33ffffff);p.setStrokeWidth(1.5f);
+   cv.drawCircle(0,0,dr-3,p);cv.drawCircle(0,0,dr-8,p);cv.drawCircle(0,0,dr-38,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(0xff10141d);cv.drawCircle(0,0,22,p);
+   p.setStyle(Paint.Style.STROKE);p.setColor(0x88ffffff);p.setStrokeWidth(1.8f);cv.drawCircle(0,0,22,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(CREAM);cv.drawCircle(0,0,6,p);
+   cv.restore();
+   float px=dx+dr+28,py=112;
+   p.setColor(0xff262d3d);cv.drawCircle(px,py,12,p);
+   p.setStyle(Paint.Style.STROKE);p.setColor(0x88ffffff);p.setStrokeWidth(1.8f);cv.drawCircle(px,py,12,p);
+   cv.save();cv.translate(px,py);cv.rotate(playing?25f:8f);
+   p.setColor(0xffe2e8f0);p.setStrokeWidth(4);cv.drawLine(0,0,-14,124,p);cv.drawLine(-14,124,-34,162,p);
+   p.setStyle(Paint.Style.FILL);box(cv,-40,157,13,19,3,ACCENT);
+   cv.restore();
+   p.setTextAlign(Paint.Align.CENTER);
+   txt(cv,now!=null?now.title:"Dusk Music",640,468,30,CREAM,true,780);
+   txt(cv,now!=null?now.artist:"YouTube Music",640,506,18,SOFT,false,680);
+   if(ps!=null&&ps.mp!=null&&playing){
+    int cur=(int)(ps.mp.getCurrentPosition()/1000),tot=Math.max(1,(int)(ps.mp.getDuration()/1000));
+    float pct=Math.min(1f,cur/(float)tot);
+    box(cv,420,544,440,5,2.5f,0x28ffffff);
+    box(cv,420,544,Math.max(8,440*pct),5,2.5f,ACCENT);
+    p.setTextAlign(Paint.Align.LEFT);txt(cv,fmt(cur),420,572,14,SOFT,false,60);
+    p.setTextAlign(Paint.Align.RIGHT);txt(cv,fmt(tot),860,572,14,SOFT,false,60);
+    p.setTextAlign(Paint.Align.CENTER);
+   }
+   if(ps!=null&&ps.queue.size()>1){
+    int ni=(ps.index+1)%ps.queue.size();
+    if(ni!=ps.index)txt(cv,"Up Next  ·  "+ps.queue.get(ni).title,640,620,15,DIM,false,680);
+   }
+   txt(cv,"Back  Exit Ambient     •     OK / Right  Play / Pause     •     Menu  Options",640,678,14,DIM,false,800);
+   p.setTextAlign(Paint.Align.LEFT);
+  }
  }
 }
