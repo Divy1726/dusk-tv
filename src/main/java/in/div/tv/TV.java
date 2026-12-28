@@ -468,10 +468,14 @@ public class TV extends Activity {
   menu(cat?target:current==null?"Dusk TV":current.name,labels,i->actions.get(i).run());
  }
  boolean held,down;
- Runnable longPress=()->{if(down){held=true;if(!rail&&current!=null)star();else customize();}};
+ boolean isOk(int k){return k==23||k==66||k==96||k==160;}
+ void triggerHold(){if(!down||held)return;handler.removeCallbacks(longPress);held=true;if(!rail&&current!=null)star();else customize();}
+ Runnable longPress=this::triggerHold;
  public boolean onKeyDown(int k,KeyEvent e){
-  if(k==23||k==66){
-   if(e.getRepeatCount()==0){held=false;down=true;handler.postDelayed(longPress,580);}return true;
+  if(isOk(k)){
+   if(e.getRepeatCount()==0){held=false;down=true;handler.postDelayed(longPress,450);}
+   else if(e.isLongPress())triggerHold();
+   return true;
   }
   if(k==82||k==165){if(e.getRepeatCount()==0)customize();return true;}
   if(k==84){if(full)browse();search();return true;}
@@ -495,7 +499,7 @@ public class TV extends Activity {
   return super.onKeyDown(k,e);
  }
  public boolean onKeyUp(int k,KeyEvent e){
-  if(k==23||k==66){
+  if(isOk(k)){
    handler.removeCallbacks(longPress);boolean click=down&&!held&&!e.isCanceled();down=false;
    if(click){
     if(full){if(failed)play(true);showHud();}

@@ -9,7 +9,7 @@ import java.util.*;
 import android.text.format.DateFormat;
 
 public class Home extends Activity {
- static final String Y="com.amazon.firetv.youtube", C="in.div.tv";
+ static final String Y="com.amazon.firetv.youtube", C="in.div.tv", L="com.onemainstream.sonyliv.android";
  SharedPreferences pref;
  ArrayList<String> pins=new ArrayList<>();
  int pos;
@@ -27,7 +27,74 @@ public class Home extends Activity {
   pos=Math.max(0,Math.min(pos,pins.size()));
   if(!android.text.TextUtils.join(",",pins).equals(pref.getString("pins","")))save();
  }
- protected void onPause(){active=false;board.removeCallbacks(board.tick);super.onPause();}
+ public static class Media extends android.service.notification.NotificationListenerService {
+  static volatile Media instance;
+  public void onListenerConnected(){instance=this;if(activeHome!=null)activeHome.runOnUiThread(activeHome::mediaSync);}
+  public void onListenerDisconnected(){if(instance==this)instance=null;}
+ }
+ static Home activeHome;
+ android.media.AudioManager audio;
+ android.media.session.MediaSessionManager msm;
+ android.media.session.MediaController activeCtrl;
+ String mediaTitle="",mediaSub="";
+ boolean mediaPlaying,mediaFocus;
+ int mediaBtn=1;
+ final android.media.session.MediaController.Callback mediaCb=new android.media.session.MediaController.Callback(){
+  public void onPlaybackStateChanged(android.media.session.PlaybackState s){mediaUpdate();}
+  public void onMetadataChanged(android.media.MediaMetadata m){mediaUpdate();}
+ };
+ void mediaSync(){
+  if(audio==null)audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+  if(msm==null)msm=(android.media.session.MediaSessionManager)getSystemService(MEDIA_SESSION_SERVICE);
+  if(activeCtrl!=null){try{activeCtrl.unregisterCallback(mediaCb);}catch(Exception ignored){}activeCtrl=null;}
+  try{
+   List<android.media.session.MediaController> list=msm.getActiveSessions(new ComponentName(this,Media.class));
+   if(list!=null&&!list.isEmpty()){
+    for(android.media.session.MediaController mc:list){
+     android.media.session.PlaybackState st=mc.getPlaybackState();
+     if(st!=null&&st.getState()==android.media.session.PlaybackState.STATE_PLAYING){activeCtrl=mc;break;}
+    }
+    if(activeCtrl==null)activeCtrl=list.get(0);
+    activeCtrl.registerCallback(mediaCb);
+   }
+  }catch(Exception ignored){}
+  mediaUpdate();
+ }
+ void mediaUpdate(){
+  String t="",s="";boolean play=audio!=null&&audio.isMusicActive();
+  if(activeCtrl!=null){
+   android.media.MediaMetadata m=activeCtrl.getMetadata();
+   if(m!=null){
+    CharSequence ct=m.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
+    CharSequence ca=m.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
+    if(ct!=null)t=ct.toString();
+    if(ca!=null)s=ca.toString();
+   }
+   android.media.session.PlaybackState st=activeCtrl.getPlaybackState();
+   if(st!=null)play=st.getState()==android.media.session.PlaybackState.STATE_PLAYING;
+   if(t.isEmpty())t=name(activeCtrl.getPackageName());
+  }
+  mediaTitle=t;mediaSub=s;mediaPlaying=play;
+  if(board!=null)board.invalidate();
+ }
+ void mediaSend(int idx){
+  int code=idx==0?KeyEvent.KEYCODE_MEDIA_PREVIOUS:idx==1?KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:KeyEvent.KEYCODE_MEDIA_NEXT;
+  if(activeCtrl!=null){
+   android.media.session.MediaController.TransportControls tc=activeCtrl.getTransportControls();
+   if(idx==0)tc.skipToPrevious();
+   else if(idx==2)tc.skipToNext();
+   else if(mediaPlaying)tc.pause();else tc.play();
+   board.postDelayed(this::mediaSync,220);return;
+  }
+  if(audio==null)audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+  if(audio!=null){
+   long now=android.os.SystemClock.uptimeMillis();
+   audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_DOWN,code,0));
+   audio.dispatchMediaKeyEvent(new KeyEvent(now,now,KeyEvent.ACTION_UP,code,0));
+   board.postDelayed(this::mediaUpdate,220);
+  }
+ }
+ protected void onPause(){active=false;activeHome=null;if(activeCtrl!=null){try{activeCtrl.unregisterCallback(mediaCb);}catch(Exception ignored){}}board.removeCallbacks(board.tick);super.onPause();}
 
  PackageManager pm;
  static long stockUntil;
@@ -101,11 +168,11 @@ public class Home extends Activity {
    }
   };
   FrameLayout root=new FrameLayout(this);root.setBackgroundColor(0xff101429);
-  scene.setLayerType(View.LAYER_TYPE_HARDWARE,null);root.addView(scene);root.addView(board);setContentView(root);if(wall()==walls.length)readPhoto(false);
+  scene.setLayerType(View.LAYER_TYPE_HARDWARE,null);root.addView(scene);root.addView(board);setContentView(root);if(wall()==walls.length)readPhoto(false,null);
  }
- protected void onNewIntent(Intent intent){super.onNewIntent(intent);pos=0;board.invalidate();} protected void onResume(){super.onResume();stockUntil=0;active=true;refresh();board.enter();forecast();}
+ protected void onNewIntent(Intent intent){super.onNewIntent(intent);pos=0;mediaFocus=false;board.invalidate();} protected void onResume(){super.onResume();stockUntil=0;active=true;activeHome=this;refresh();board.enter();forecast();mediaSync();}
  String name(String p){
-  if(p.equals(Y))return "YouTube";if(p.equals(C))return "Channels";
+  if(p.equals(Y))return "YouTube";if(p.equals(C))return "Channels";if(p.equals(L)||p.toLowerCase(Locale.ROOT).contains("sonyliv"))return "SonyLIV";
   String cached=names.get(p);if(cached!=null)return cached;
   try{String s=pm.getApplicationLabel(pm.getApplicationInfo(p,0)).toString();names.put(p,s);return s;}catch(Exception e){return p;}
  }
@@ -114,32 +181,100 @@ public class Home extends Activity {
   try{startActivity(launch(pins.get(pos)));}catch(Exception e){Toast.makeText(this,"Install "+name(pins.get(pos))+" first",1).show();}
  }
  void save(){pref.edit().putString("pins",android.text.TextUtils.join(",",pins)).apply();board.invalidate();}
+ Dialog menuDialog;
+ LinearLayout menuBody;
+ TextView menuHead,menuSub;
+ ListView menuList;
+ ArrayList<String> menuData=new ArrayList<>();
+ ArrayAdapter<String> menuAdapter;
+ android.graphics.drawable.GradientDrawable menuPanel,menuSel;
+ LiveMenu menuSrc;
+ Runnable menuBack;
  interface Pick {void at(int i);}
- void sheet(String title,String hint,List<String> rows,Pick pick){
-  Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-  LinearLayout body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+ interface LiveMenu {List<String> items(); void onPick(int i,Runnable refresh);}
+ void closeMenu(){
+  if(menuDialog!=null){menuDialog.dismiss();menuDialog=null;}
+  menuSrc=null;menuBack=null;
+ }
+ void showSheet(String title,String hint,LiveMenu src,int sel,Runnable onBack){
   int u=Math.max(1,getResources().getDisplayMetrics().heightPixels/180);
-  body.setPadding(4*u,4*u,4*u,4*u);
-  TextView head=new TextView(this);head.setText(title);head.setTextSize(22);head.setTextColor(accent());
-  head.setSingleLine(true);head.setEllipsize(android.text.TextUtils.TruncateAt.END);
-  head.setPadding(4*u,2*u,4*u,u);body.addView(head);
-  TextView sub=new TextView(this);sub.setText(hint);sub.setTextSize(14);sub.setTextColor(0xffb8c5dc);
-  sub.setPadding(4*u,0,4*u,4*u);body.addView(sub);
-  ListView list=new ListView(this);list.setDividerHeight(0);
-  list.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,rows){
-   public View getView(int i,View v,ViewGroup g){
-    TextView t=(TextView)super.getView(i,v,g);t.setTextColor(0xfff2f5fc);t.setTextSize(16);
-    t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    t.setLayoutParams(new AbsListView.LayoutParams(-1,14*u));t.setPadding(4*u,0,3*u,0);return t;
-   }
-  });
-  android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-  bg.setColor((accent()&0xffffff)|0x45000000);bg.setCornerRadius(2*u);list.setSelector(bg);
-  body.addView(list,new LinearLayout.LayoutParams(-1,0,1));
-  list.setOnItemClickListener((v,b,i,l)->{dialog.dismiss();pick.at(i);});
-  dialog.setContentView(body);dialog.show();
-  Window w=dialog.getWindow();w.setGravity(Gravity.RIGHT);w.setLayout(125*u,-1);w.setDimAmount(.45f);
-  w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xf01a1c32));list.requestFocus();
+  boolean reuse=menuDialog!=null&&menuDialog.isShowing();
+  menuSrc=src;menuBack=onBack;
+  menuData.clear();menuData.addAll(src.items());
+  if(!reuse){
+   menuDialog=new Dialog(this);menuDialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+   menuBody=new LinearLayout(this);menuBody.setOrientation(LinearLayout.VERTICAL);
+   menuBody.setPadding(4*u,4*u,4*u,4*u);
+   menuPanel=new android.graphics.drawable.GradientDrawable();
+   menuPanel.setColor(0xeb10172b);menuPanel.setCornerRadius(5*u);menuPanel.setStroke(Math.max(1,u/2),0x36ffffff);
+   menuBody.setBackground(menuPanel);
+   menuHead=new TextView(this);menuHead.setTextSize(20);menuHead.setTypeface(Typeface.create("sans-serif-medium",0));
+   menuHead.setSingleLine(true);menuHead.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   menuHead.setPadding(3*u,2*u,3*u,u);menuBody.addView(menuHead);
+   menuSub=new TextView(this);subStyle(menuSub,u);menuBody.addView(menuSub);
+   menuList=new ListView(this);menuList.setDividerHeight(0);
+   menuAdapter=new ArrayAdapter<String>(this,android.R.layout.simple_list_item_1,menuData){
+    public View getView(int i,View v,ViewGroup g){
+     TextView t=(TextView)super.getView(i,v,g);t.setTextColor(0xfff4f7ff);t.setTextSize(15);
+     t.setSingleLine(true);t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+     t.setLayoutParams(new AbsListView.LayoutParams(-1,12*u));t.setPadding(3*u,0,3*u,0);return t;
+    }
+   };
+   menuList.setAdapter(menuAdapter);
+   menuSel=new android.graphics.drawable.GradientDrawable();
+   menuSel.setCornerRadius(2.5f*u);menuList.setSelector(menuSel);
+   menuBody.addView(menuList,new LinearLayout.LayoutParams(-1,0,1));
+   Runnable refresh=()->{
+    int keep=menuList.getSelectedItemPosition();
+    menuData.clear();menuData.addAll(menuSrc.items());menuAdapter.notifyDataSetChanged();
+    if(keep>=0&&keep<menuData.size())menuList.setSelection(keep);
+    styleMenu(u);
+   };
+   menuList.setOnItemClickListener((v,b,i,l)->{if(menuSrc!=null)menuSrc.onPick(i,refresh);});
+   menuDialog.setOnKeyListener((d,k,e)->{
+    if(k==KeyEvent.KEYCODE_BACK&&e.getAction()==KeyEvent.ACTION_UP&&!e.isCanceled()){
+     if(menuBack!=null)menuBack.run();else closeMenu();
+     return true;
+    }
+    return k==KeyEvent.KEYCODE_BACK;
+   });
+   menuDialog.setOnDismissListener(d->{if(menuDialog==d){menuDialog=null;menuSrc=null;menuBack=null;}});
+   menuDialog.setContentView(menuBody);
+   Window w=menuDialog.getWindow();
+   w.setWindowAnimations(android.R.style.Animation_Translucent);
+   menuDialog.show();
+   w.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+   w.setLayout(86*u,130*u);w.setDimAmount(.26f);
+   WindowManager.LayoutParams lp=w.getAttributes();lp.x=6*u;w.setAttributes(lp);
+   w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+   menuBody.setAlpha(0f);menuBody.setTranslationX(24f);
+   menuBody.animate().alpha(1f).translationX(0f).setDuration(170).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  }else{
+   menuAdapter.notifyDataSetChanged();
+   menuList.animate().cancel();
+   menuList.setAlpha(0f);menuList.setTranslationX(18f);
+   menuList.animate().alpha(1f).translationX(0f).setDuration(140).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  }
+  menuHead.setText(title);menuSub.setText(hint);styleMenu(u);
+  if(sel>=0&&sel<menuData.size())menuList.setSelection(sel);
+  menuList.requestFocus();
+ }
+ void subStyle(TextView s,int u){
+  s.setTextSize(12.5f);s.setTextColor(0xff9eb0cf);s.setPadding(3*u,0,3*u,3*u);
+ }
+ void styleMenu(int u){
+  menuHead.setTextColor(accent());
+  menuSel.setColor((accent()&0xffffff)|0x38000000);
+  menuSel.setStroke(Math.max(1,u/2),(accent()&0xffffff)|0x99000000);
+ }
+ void sheet(String title,String hint,List<String> rows,Pick pick){
+  sheet(title,hint,rows,0,null,pick);
+ }
+ void sheet(String title,String hint,List<String> rows,int sel,Runnable onBack,Pick pick){
+  showSheet(title,hint,new LiveMenu(){
+   public List<String> items(){return rows;}
+   public void onPick(int i,Runnable r){LiveMenu prev=menuSrc;pick.at(i);if(menuSrc==prev)closeMenu();}
+  },sel,onBack);
  }
  boolean start(Intent in){
   if(in==null)return false;
@@ -189,12 +324,36 @@ public class Home extends Activity {
   });
  }
  void settingsCard(){
-  sheet("Settings","Dusk Home",Arrays.asList("Apps   ↑","Edit Home   ↓","Open Amazon Fire TV","Fire TV settings","Dusk TV languages"),i->{
-   if(i==0)apps();
-   if(i==1)edit();
-   if(i==4&&!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(this,"Install Dusk TV 2.0",0).show();
-   if(i==2)openFireTV();
-   if(i==3&&!start(new Intent(android.provider.Settings.ACTION_SETTINGS)))openFireTV();
+  showSheet("Settings","Dusk Home",new LiveMenu(){
+   public List<String> items(){
+    boolean boot=pref.getBoolean("boot",true);
+    return Arrays.asList(
+     "Personalise",
+     "Apps & tiles",
+     "Dusk TV languages",
+     "Start on boot   ·   "+(boot?"ON":"OFF"),
+     "Open Amazon Fire TV");
+   }
+   public void onPick(int i,Runnable r){
+    if(i==0){look();return;}
+    if(i==1){appsAndTiles();return;}
+    if(i==2){closeMenu();if(!start(new Intent("in.div.tv.LANGUAGES").setClassName(C,"in.div.tv.TV")))Toast.makeText(Home.this,"Install Dusk TV",0).show();return;}
+    if(i==3){pref.edit().putBoolean("boot",!pref.getBoolean("boot",true)).apply();r.run();return;}
+    if(i==4){closeMenu();openFireTV();}
+   }
+  },0,null);
+ }
+ void appsAndTiles(){
+  String free=android.text.format.Formatter.formatFileSize(this,android.os.Environment.getDataDirectory().getUsableSpace());
+  sheet("Apps & tiles",free+" free   ·   "+pins.size()+" on Home",Arrays.asList(
+   "Add app to Home",
+   "Move or hide tiles",
+   "Restore default layout",
+   "All Fire TV apps"),0,this::settingsCard,i->{
+   if(i==0)managePins(false);
+   if(i==1)editTile();
+   if(i==2){pins.clear();pins.add(Y);pins.add(C);pos=0;refresh();save();appsAndTiles();}
+   if(i==3)library();
   });
  }
  void editTile(){
@@ -233,19 +392,24 @@ public class Home extends Activity {
   });
  }
  public boolean onKeyDown(int k,KeyEvent e){
+  if(k==82){if(e.getRepeatCount()==0)settingsCard();return true;}
+  if(mediaFocus){
+   if(k==21||k==22){mediaBtn=Math.max(0,Math.min(2,mediaBtn+(k==21?-1:1)));board.invalidate();return true;}
+   if(k==19){mediaFocus=false;board.invalidate();return true;}
+   if(k==23||k==66){if(e.getRepeatCount()==0)mediaSend(mediaBtn);return true;}
+   return true;
+  }
   if(k==21||k==22){
    int next=Math.max(0,Math.min(pins.size(),pos+(k==21?-1:1)));
    if(pos!=next){board.move(next);}return true;
   }
   boolean settings=pos==pins.size();
-  if(k==19||k==20||k==82){
-   if(e.getRepeatCount()==0&&settings){if(k==19)apps();else if(k==20)edit();else settingsCard();}
-   return true;
-  }
+  if(k==20){if(e.getRepeatCount()==0){mediaFocus=true;board.invalidate();}return true;}
+  if(k==19)return true;
   if(k==23||k==66){if(e.getRepeatCount()==0){if(settings)settingsCard();else open();}return true;}
   return super.onKeyDown(k,e);
  }
- public void onBackPressed(){pos=0;board.invalidate();}
+ public void onBackPressed(){if(mediaFocus){mediaFocus=false;board.invalidate();return;}pos=0;board.invalidate();}
  final String[] walls={"Alpine glow","Northern lights","Blue hour","Ember dunes","Silk waves","Classic Dusk","Classic teal","Classic midnight"};
  final String[] styles={"Crystal","Rose quartz","Polar blue","Graphite"};
  final int[] accents={0xff97ffe7,0xffffc7df,0xffa7dfff,0xffeeeeff};
@@ -254,25 +418,52 @@ public class Home extends Activity {
  Bitmap custom;
  boolean shown(String k){return pref.getBoolean(k,true);}
  void look(){
-  sheet("Personalise","Dusk Home",Arrays.asList("Wallpaper","Glass theme   ·   "+styles[pref.getInt("glass",0)],"Clock, date & weather","Motion   ·   "+(shown("motion")?"On":"Off")),i->{
-   if(i==0)wallpapers();
-   if(i==1)sheet("Glass theme","Choose a tint",Arrays.asList(styles),j->{pref.edit().putInt("glass",j).apply();board.enter();});
-   if(i==2)widgets();
-   if(i==3){pref.edit().putBoolean("motion",!shown("motion")).apply();board.enter();}
-  });
+  showSheet("Personalise","Live preview · Back to return",new LiveMenu(){
+   public List<String> items(){
+    return Arrays.asList(
+     "Wallpaper   ·   "+(wall()==walls.length?"My photo":walls[wall()]),
+     "Glass theme   ·   "+styles[pref.getInt("glass",0)],
+     "Clock, date & weather",
+     "Motion   ·   "+(shown("motion")?"On":"Off"));
+   }
+   public void onPick(int i,Runnable r){
+    if(i==0){wallpapers();return;}
+    if(i==1){glassThemes();return;}
+    if(i==2){widgets();return;}
+    if(i==3){pref.edit().putBoolean("motion",!shown("motion")).apply();board.enter();r.run();}
+   }
+  },0,this::settingsCard);
+ }
+ void glassThemes(){
+  showSheet("Glass theme","Tap to preview · Back to return",new LiveMenu(){
+   public List<String> items(){
+    ArrayList<String> list=new ArrayList<>();
+    int cur=pref.getInt("glass",0);
+    for(int i=0;i<styles.length;i++)list.add(styles[i]+(i==cur?"   ✓":""));
+    return list;
+   }
+   public void onPick(int i,Runnable r){
+    pref.edit().putInt("glass",i).apply();board.enter();r.run();
+   }
+  },pref.getInt("glass",0),this::look);
  }
  void wallpaper(int i){
   pref.edit().putInt("wall",i).apply();scene.invalidate();board.enter();
  }
  void wallpapers(){
-  ArrayList<String> choices=new ArrayList<>(Arrays.asList(walls));
-  choices.add("My photo");int active=wall();choices.set(active,choices.get(active)+"    ✓");
-  sheet("Wallpaper","Choose a scene",choices,i->{
-   if(i==walls.length)readPhoto(true);
-   else {custom=null;wallpaper(i);}
-  });
+  showSheet("Wallpaper","Tap to preview · Back to return",new LiveMenu(){
+   public List<String> items(){
+    ArrayList<String> choices=new ArrayList<>(Arrays.asList(walls));
+    choices.add("My photo");int act=wall();choices.set(act,choices.get(act)+"   ✓");
+    return choices;
+   }
+   public void onPick(int i,Runnable r){
+    if(i==walls.length){readPhoto(true,r);return;}
+    custom=null;wallpaper(i);r.run();
+   }
+  },wall(),this::look);
  }
- void readPhoto(boolean select){
+ void readPhoto(boolean select,Runnable onDone){
   java.io.File photo=new java.io.File(getExternalFilesDir(null),"wallpaper.jpg");
   new Thread(()->{
    Bitmap result=null;
@@ -287,7 +478,7 @@ public class Home extends Activity {
    runOnUiThread(()->{
     if(isDestroyed()||(!select&&wall()!=walls.length))return;
     if(b==null){if(select)sheet("My photo","Copy a JPG from your PC to\nAndroid/data/in.div.home/files/wallpaper.jpg\nThen select My photo again.",Arrays.asList("OK"),j->{});return;}
-    custom=b;wallpaper(walls.length);
+    custom=b;wallpaper(walls.length);if(onDone!=null)onDone.run();
    });
   }).start();
  }
@@ -295,13 +486,19 @@ public class Home extends Activity {
  String coords(){return pref.getString("coords","23.0225,72.5714");}
  void widgets(){
   String[] keys={"clock","date","weather"};
-  ArrayList<String> rows=new ArrayList<>();for(String k:keys)rows.add(Character.toUpperCase(k.charAt(0))+k.substring(1)+"    "+(shown(k)?"On":"Off"));
-  rows.add("City   ·   "+city());rows.add("Refresh weather");
-  sheet("Widgets","Weather by Open-Meteo",rows,i->{
-   if(i<3){pref.edit().putBoolean(keys[i],!shown(keys[i])).apply();board.invalidate();if(i==2)forecast();widgets();}
-   if(i==3)searchCity();
-   if(i==4){pref.edit().putBoolean("weather",true).apply();retry=0;pref.edit().remove("updated").apply();forecast();board.invalidate();}
-  });
+  showSheet("Widgets","Weather by Open-Meteo",new LiveMenu(){
+   public List<String> items(){
+    ArrayList<String> rows=new ArrayList<>();
+    for(String k:keys)rows.add(Character.toUpperCase(k.charAt(0))+k.substring(1)+"   ·   "+(shown(k)?"On":"Off"));
+    rows.add("City   ·   "+city());rows.add("Refresh weather");
+    return rows;
+   }
+   public void onPick(int i,Runnable r){
+    if(i<3){pref.edit().putBoolean(keys[i],!shown(keys[i])).apply();board.invalidate();if(i==2)forecast();r.run();}
+    if(i==3)searchCity();
+    if(i==4){pref.edit().putBoolean("weather",true).apply();retry=0;pref.edit().remove("updated").apply();forecast();board.invalidate();r.run();}
+   }
+  },0,this::look);
  }
  org.json.JSONObject json(String url)throws Exception{
   java.net.HttpURLConnection h=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();
@@ -407,14 +604,19 @@ public class Home extends Activity {
     }
     if(t!=3)for(int side=0;side<2;side++){
      c.save();if(side==1){c.translate(1280,0);c.scale(-1,1);}
-     for(int x=0;x<520;x+=7){
-      float h=(float)(Math.pow(1-x/520.,1.7)*(120+r.nextInt(118)))+6;
-      float y=440+x*.18f;box(x,y-h*.26f,8,300,0,0xff0b1228);
+     Path bank=new Path();bank.moveTo(0,720);
+     p.setColor(0xff0b1228);
+     for(int x=0;x<644;x+=7){
+      float u=Math.min(1f,x/640f);
+      float h=(float)(Math.pow(1-u,1.7)*(120+r.nextInt(118)))+6;
+      float y=440+288*u*u;bank.lineTo(x,y);
       for(int k=0;k<6;k++){
        float a=y-h+k*h*.13f,b=h*(.047f+.017f*k);
        Path pine=new Path();pine.moveTo(x,a);pine.lineTo(x-b,a+h*.29f);pine.lineTo(x,a+h*.23f);pine.lineTo(x+b,a+h*.29f);pine.close();c.drawPath(pine,p);
       }
-     }c.restore();
+     }
+     bank.lineTo(644,728);bank.lineTo(644,720);bank.close();c.drawPath(bank,p);
+     c.restore();
     }
    }
    fade(0,720,0x49071124,0x00071124,0x00071124,0x90081024,0xee080d1c);
@@ -483,46 +685,122 @@ public class Home extends Activity {
    if(shown("weather"))weather();
    float slide=ease(changed,205);
    boolean animating=slide<1;
-   int first=Math.max(0,Math.min(pos-1,pins.size()-3)),n=Math.min(4,pins.size()+1);
+   int n=Math.min(4,pins.size()),first=Math.max(0,Math.min(pos-1,pins.size()-n));
+   float cw=n<=2?310:n==3?300:258,ch=152,gap=n<=2?344:n==3?330:286;
    for(int i=0;i<n;i++){
-    int index=i+first;String id=index==pins.size()?"":pins.get(index);boolean focus=index==pos;
+    int index=i+first;String id=pins.get(index);boolean focus=!mediaFocus&&index==pos;
+    boolean sony=id.equals(L)||id.toLowerCase(Locale.ROOT).contains("sonyliv");
+    boolean ytm=id.toLowerCase(Locale.ROOT).contains("youtube.music")||id.toLowerCase(Locale.ROOT).contains("music");
     float intro=ease(began,310+i*65);
-    float f=focus?slide:index==previous?1-slide:0;
+    float f=focus?slide:(!mediaFocus&&index==previous)?1-slide:0;
     if(previous==-1)f=focus?1:0;
     animating|=intro<1;
-    float x=640+(i-(n-1)*.5f)*286,y=536-11*f+48*(1-intro);
-    c.save();float scale=.91f+.09f*intro+.045f*f;c.scale(scale,scale,x,y);
-    int tone=new int[]{0x56243358,0x6d692745,0x74214785,0xc3151520}[pref.getInt("glass",0)];
-    box(x-128,y-72,256,152,23,0x3000081d);
-    box(x-128,y-76,256,152,23,tone);
-    p.setShader(new LinearGradient(x-105,y-76,x+104,y+93,(int)(60+f*34)<<24|0xffffff,0x08ffffff,Shader.TileMode.CLAMP));
-    box(x-128,y-76,256,152,23,white);p.setShader(null);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.6f);
-    box(x-128,y-76,256,152,23,0x68ffffff);
+    float x=640+(i-(n-1)*.5f)*gap,y=534-10*f+48*(1-intro);
+    c.save();float scale=.94f+.04f*intro+.065f*f;c.scale(scale,scale,x,y);
+    int tone=new int[]{0x66243358,0x73692745,0x75214785,0xb8151520}[pref.getInt("glass",0)];
+    box(x-cw/2,y-ch/2+8,cw,ch,26,f>0?0x66000612:0x40000612);
+    box(x-cw/2,y-ch/2,cw,ch,26,tone);
+    int aura=id.equals(Home.Y)?0x00fa0032:sony?0x00c84bff:(accent()&0xffffff);
+    p.setShader(new RadialGradient(x-cw*.26f,y,cw*.6f,((int)(34+f*38)<<24)|aura,0,Shader.TileMode.CLAMP));
+    box(x-cw/2,y-ch/2,cw,ch,26,white);p.setShader(null);
+    p.setShader(new LinearGradient(x-cw/2,y-ch/2,x+cw/2,y+ch/2,(int)(36+f*36)<<24|0xffffff,0x14ffffff,Shader.TileMode.CLAMP));
+    box(x-cw/2,y-ch/2,cw,ch,26,white);p.setShader(null);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(f>0?2.6f:1.3f);
+    box(x-cw/2,y-ch/2,cw,ch,26,f>0?((int)(80+155*f)<<24|0xffffff):0x3dffffff);
     if(f>0){
-     p.setStrokeWidth(3.5f);box(x-132,y-80,264,160,27,(int)(255*f)<<24|0xffffff);
-     p.setStrokeWidth(9);box(x-136,y-84,272,168,31,(int)(36*f)<<24|(accent()&0xffffff));
+     p.setStrokeWidth(8);box(x-cw/2-4,y-ch/2-4,cw+8,ch+8,30,(int)(44*f)<<24|(accent()&0xffffff));
     }
     p.setStyle(Paint.Style.FILL);
-    if(id.equals(Home.Y)){
-     box(x-82,y-18,52,36,10,0xfffa0032);Path tri=new Path();tri.moveTo(x-61,y-9);tri.lineTo(x-46,y);tri.lineTo(x-61,y+9);tri.close();p.setColor(white);c.drawPath(tri,p);
-     label("YouTube",x-23,y+10,27,white,true);
-    }else if(id.isEmpty()){
-     c.save();c.translate(x-66,y);c.rotate(-45);
-     box(-13,-7,26,14,1.5f,0xffcfbdff);
-     box(16,-7,7,14,2,0xffcfbdff);
-     Path nib=new Path();nib.moveTo(-16,-7);nib.lineTo(-16,7);nib.lineTo(-26,0);nib.close();
-     p.setColor(0xffcfbdff);c.drawPath(nib,p);c.restore();
-     label("Settings",x-31,y+9,26,white,true);
-    }else if(id.equals(C)){
-     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(4);box(x-85,y-15,39,27,5,accent());p.setStyle(Paint.Style.FILL);box(x-78,y+18,25,3,2,accent());
-     label("Channels",x-29,y+9,26,white,true);
+    if(n<=3){
+     if(id.equals(Home.Y)){
+      box(x-116,y-24,64,46,14,0xf2fa0032);
+      Path tri=new Path();tri.moveTo(x-89,y-11);tri.lineTo(x-71,y-1);tri.lineTo(x-89,y+9);tri.close();p.setColor(white);c.drawPath(tri,p);
+      label("YouTube",x-34,y+2,27,white,true);
+      label("Videos & Music",x-34,y+24,14.5f,0xb0ebf2ff,false);
+     }else if(id.equals(C)){
+      box(x-116,y-26,64,50,15,0x1affffff);
+      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.5f);box(x-103,y-15,38,25,5,accent());p.setStyle(Paint.Style.FILL);box(x-96,y+15,24,3,1.5f,accent());
+      label("Channels",x-34,y+2,27,white,true);
+      p.setColor(accent());c.drawCircle(x-28,y+19,4,p);
+      label("Dusk TV · Live",x-17,y+24,14.5f,0xb8ebf2ff,false);
+     }else if(sony){
+      box(x-116,y-26,64,50,15,0x1affffff);
+      try{android.graphics.drawable.Drawable icon=icons.get(id);if(icon==null){icon=pm.getApplicationIcon(id);icons.put(id,icon);}icon.setBounds((int)x-106,(int)y-23,(int)x-62,(int)y+21);icon.draw(c);}catch(Exception ignored){}
+      label("SonyLIV",x-34,y+2,27,white,true);
+      label("Shows & Sports",x-34,y+24,14.5f,0xb8ebf2ff,false);
+     }else{
+      box(x-116,y-26,64,50,15,0x1affffff);
+      try{android.graphics.drawable.Drawable icon=icons.get(id);if(icon==null){icon=pm.getApplicationIcon(id);icons.put(id,icon);}icon.setBounds((int)x-106,(int)y-23,(int)x-62,(int)y+21);icon.draw(c);}catch(Exception ignored){}
+      p.setTextSize(25);String l=name(id);while(p.measureText(l)>158)l=l.substring(0,l.length()-1);label(l,x-34,y+2,25,white,true);
+      label("Installed app",x-34,y+24,14.5f,0xa8ebf2ff,false);
+     }
     }else{
-     try{android.graphics.drawable.Drawable icon=icons.get(id);if(icon==null){icon=pm.getApplicationIcon(id);icons.put(id,icon);}icon.setBounds((int)x-29,(int)y-48,(int)x+29,(int)y+10);icon.draw(c);}catch(Exception ignored){}
-     p.setTextSize(21);String l=name(id);while(p.measureText(l)>205)l=l.substring(0,l.length()-1);label(l,x-p.measureText(l)/2,y+44,21,white,true);
+     if(id.equals(Home.Y)){
+      box(x-104,y-22,56,42,12,0xf2fa0032);Path tri=new Path();tri.moveTo(x-81,y-10);tri.lineTo(x-65,y-1);tri.lineTo(x-81,y+8);tri.close();p.setColor(white);c.drawPath(tri,p);
+      label("YouTube",x-34,y+2,23,white,true);
+      label("Videos & Music",x-34,y+22,13,0xb0ebf2ff,false);
+     }else if(id.equals(C)){
+      box(x-104,y-24,56,46,13,0x1affffff);
+      p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);box(x-93,y-14,34,22,4,accent());p.setStyle(Paint.Style.FILL);box(x-87,y+12,22,2.5f,1,accent());
+      label("Channels",x-34,y+2,23,white,true);
+      p.setColor(accent());c.drawCircle(x-28,y+17,3.5f,p);
+      label("Dusk TV · Live",x-18,y+22,13,0xb8ebf2ff,false);
+     }else{
+      box(x-104,y-24,56,46,13,0x1affffff);
+      try{android.graphics.drawable.Drawable icon=icons.get(id);if(icon==null){icon=pm.getApplicationIcon(id);icons.put(id,icon);}icon.setBounds((int)x-96,(int)y-20,(int)x-56,(int)y+20);icon.draw(c);}catch(Exception ignored){}
+      p.setTextSize(22);String l=name(id);while(p.measureText(l)>136)l=l.substring(0,l.length()-1);label(l,x-34,y+2,22,white,true);
+      label(sony?"Shows & Sports":ytm?"Music & Audio":"Installed app",x-34,y+22,13,0xb0ebf2ff,false);
+     }
     }
     c.restore();
    }
+   float mx=76,my=626,mw=508,mh=54;
+   box(mx,my,mw,mh,27,mediaFocus?0x40243358:0x940e162a);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(mediaFocus?2.2f:1.2f);
+   box(mx,my,mw,mh,27,mediaFocus?white:0x38ffffff);
+   if(mediaFocus){p.setStrokeWidth(6);box(mx-3,my-3,mw+6,mh+6,30,0x33000000|(accent()&0xffffff));}
+   p.setStyle(Paint.Style.FILL);
+   box(mx+10,my+9,36,36,18,0x1affffff);
+   p.setColor(mediaPlaying?accent():0xffb8c5dc);
+   c.drawCircle(mx+24,my+32,4.5f,p);c.drawRect(mx+27,my+17,mx+30,my+32,p);c.drawRect(mx+27,my+17,mx+35,my+21,p);
+   String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"Media controls"):mediaTitle;
+   String ms=mediaSub.isEmpty()?(mediaPlaying?"Now playing · ↓ to control":"Press ↓ for Prev / Play / Next"):mediaSub;
+   p.setTextSize(15);p.setTypeface(Typeface.create("sans-serif-medium",0));
+   while(p.measureText(mt)>270)mt=mt.substring(0,mt.length()-1);
+   label(mt,mx+56,my+24,15,white,true);
+   p.setTextSize(12);p.setTypeface(Typeface.DEFAULT);
+   while(p.measureText(ms)>270)ms=ms.substring(0,ms.length()-1);
+   label(ms,mx+56,my+42,12,0xa8dce6f8,false);
+   for(int b=0;b<3;b++){
+    float bx=mx+mw-152+b*48,by=my+27;
+    boolean bf=mediaFocus&&mediaBtn==b;
+    box(bx-19,by-19,38,38,19,bf?0x48ffffff:0x16ffffff);
+    if(bf){p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);box(bx-19,by-19,38,38,19,accent());p.setStyle(Paint.Style.FILL);}
+    p.setColor(bf?accent():white);
+    if(b==0){
+     box(bx-8,by-6,2.5f,12,1,bf?accent():white);
+     Path pt=new Path();pt.moveTo(bx-4,by);pt.lineTo(bx+7,by-6);pt.lineTo(bx+7,by+6);pt.close();c.drawPath(pt,p);
+    }else if(b==1){
+     if(mediaPlaying){box(bx-5,by-6,3.5f,12,1,bf?accent():white);box(bx+1.5f,by-6,3.5f,12,1,bf?accent():white);}
+     else{Path pt=new Path();pt.moveTo(bx-4,by-7);pt.lineTo(bx+7,by);pt.lineTo(bx-4,by+7);pt.close();c.drawPath(pt,p);}
+    }else{
+     Path pt=new Path();pt.moveTo(bx-7,by-6);pt.lineTo(bx+4,by);pt.lineTo(bx-7,by+6);pt.close();c.drawPath(pt,p);
+     box(bx+5.5f,by-6,2.5f,12,1,bf?accent():white);
+    }
+   }
+   float sx=1072,sy=634,sw=136,sh=44,sf=(!mediaFocus&&pos==pins.size())?slide:(!mediaFocus&&previous==pins.size())?1-slide:0;
+   if(previous==-1)sf=(!mediaFocus&&pos==pins.size())?1:0;
+   c.save();c.translate(sx+sw/2,sy+sh/2);float sscale=1f+.07f*sf;c.scale(sscale,sscale);
+   box(-sw/2,-sh/2,sw,sh,22,sf>0?0x33ffffff:0x940e162a);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(sf>0?2.2f:1.2f);
+   box(-sw/2,-sh/2,sw,sh,22,sf>0?white:0x38ffffff);
+   if(sf>0){p.setStrokeWidth(6);box(-sw/2-3,-sh/2-3,sw+6,sh+6,25,(int)(44*sf)<<24|(accent()&0xffffff));}
+   c.save();c.translate(-40,0);p.setColor(sf>0?accent():0xffcfbdff);p.setStrokeWidth(2.2f);
+   c.drawCircle(0,0,6.5f,p);
+   for(int j=0;j<6;j++){double a=j*Math.PI/3;c.drawLine((float)Math.cos(a)*8,(float)Math.sin(a)*8,(float)Math.cos(a)*10.5f,(float)Math.sin(a)*10.5f,p);}
+   c.restore();p.setStyle(Paint.Style.FILL);
+   label("Settings",-20,5.5f,16,0xfff2f5fc,sf>0);
+   c.restore();
    if(animating)postInvalidateOnAnimation();
    c=null;
    removeCallbacks(tick);if(hasWindowFocus())postDelayed(tick,60000-System.currentTimeMillis()%60000);
