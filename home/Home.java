@@ -36,8 +36,8 @@ public class Home extends Activity {
  android.media.AudioManager audio;
  android.media.session.MediaSessionManager msm;
  android.media.session.MediaController activeCtrl;
- String mediaTitle="",mediaSub="",mediaNext="";
- Bitmap mediaArt;
+ String mediaTitle="",mediaSub="",mediaNext="",lastArtUri="";
+ Bitmap mediaArt,cachedArt;
  boolean mediaPlaying,mediaFocus;
  long mediaPos,mediaDur;
  float discAngle;
@@ -95,8 +95,9 @@ public class Home extends Activity {
   mediaUpdate();
  }
  void mediaUpdate(){
-  String t="",s="",nx="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();long mp=0,md=0;
+  String t="",s="",nx="",artUri="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();long mp=0,md=0;
   if(activeCtrl!=null){
+   String pkg=activeCtrl.getPackageName();
    android.media.MediaMetadata m=activeCtrl.getMetadata();
    if(m!=null){
     CharSequence ct=m.getText(android.media.MediaMetadata.METADATA_KEY_TITLE);
@@ -104,16 +105,42 @@ public class Home extends Activity {
     CharSequence cal=m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM);
     if(ct!=null)t=ct.toString();
     if(ca!=null)s=ca.toString();
-    if(cal!=null)nx=cal.toString();
+    if(cal!=null&&"in.div.music".equals(pkg))nx=cal.toString();
     md=m.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
     art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+    if(art==null){
+     CharSequence cu=m.getText(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART_URI);
+     if(cu==null)cu=m.getText(android.media.MediaMetadata.METADATA_KEY_ART_URI);
+     if(cu==null)cu=m.getText(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
+     if(cu!=null)artUri=cu.toString();
+    }
    }
    android.media.session.PlaybackState st=activeCtrl.getPlaybackState();
    if(st!=null){play=st.getState()==android.media.session.PlaybackState.STATE_PLAYING;mp=st.getPosition();}
-   if(t.isEmpty())t=name(activeCtrl.getPackageName());
+   if(t.isEmpty())t=name(pkg);
   }
+  if(art==null&&!artUri.isEmpty()){
+   if(artUri.equals(lastArtUri)){art=cachedArt;}
+   else{
+    final String u=artUri;lastArtUri=u;cachedArt=null;
+    new Thread(()->{
+     Bitmap bmp=null;
+     try{
+      if(u.startsWith("http://")||u.startsWith("https://")){
+       java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(u).openConnection();
+       c.setConnectTimeout(5000);c.setReadTimeout(7000);
+       try(java.io.InputStream in=c.getInputStream()){bmp=BitmapFactory.decodeStream(in);}finally{c.disconnect();}
+      }else{
+       try(java.io.InputStream in=getContentResolver().openInputStream(android.net.Uri.parse(u))){if(in!=null)bmp=BitmapFactory.decodeStream(in);}
+      }
+     }catch(Exception ignored){}
+     final Bitmap out=bmp;
+     runOnUiThread(()->{if(u.equals(lastArtUri)&&out!=null){cachedArt=out;mediaArt=out;if(board!=null)board.invalidate();}});
+    }).start();
+   }
+  }else if(art!=null){lastArtUri="";cachedArt=null;}
   if(nx.equals(t))nx="";
   mediaTitle=t;mediaSub=s;mediaNext=nx;mediaArt=art;mediaPlaying=play;mediaPos=mp;mediaDur=md;
   if(board!=null)board.invalidate();
@@ -125,7 +152,7 @@ public class Home extends Activity {
    if(idx==0)tc.skipToPrevious();
    else if(idx==2)tc.skipToNext();
    else if(mediaPlaying)tc.pause();else tc.play();
-   board.postDelayed(this::mediaSync,220);return;
+   board.postDelayed(this::mediaSync,idx==1?220:520);return;
   }
   if(audio==null)audio=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
   if(audio!=null){
