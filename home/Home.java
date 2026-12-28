@@ -39,6 +39,7 @@ public class Home extends Activity {
  String mediaTitle="",mediaSub="";
  Bitmap mediaArt;
  boolean mediaPlaying,mediaFocus;
+ long mediaPos,mediaDur;
  float discAngle;
  int mediaBtn=1;
  final android.media.session.MediaController.Callback mediaCb=new android.media.session.MediaController.Callback(){
@@ -63,7 +64,7 @@ public class Home extends Activity {
   mediaUpdate();
  }
  void mediaUpdate(){
-  String t="",s="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();
+  String t="",s="";Bitmap art=null;boolean play=audio!=null&&audio.isMusicActive();long mp=0,md=0;
   if(activeCtrl!=null){
    android.media.MediaMetadata m=activeCtrl.getMetadata();
    if(m!=null){
@@ -71,15 +72,16 @@ public class Home extends Activity {
     CharSequence ca=m.getText(android.media.MediaMetadata.METADATA_KEY_ARTIST);
     if(ct!=null)t=ct.toString();
     if(ca!=null)s=ca.toString();
+    md=m.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION);
     art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART);
     if(art==null)art=m.getBitmap(android.media.MediaMetadata.METADATA_KEY_DISPLAY_ICON);
    }
    android.media.session.PlaybackState st=activeCtrl.getPlaybackState();
-   if(st!=null)play=st.getState()==android.media.session.PlaybackState.STATE_PLAYING;
+   if(st!=null){play=st.getState()==android.media.session.PlaybackState.STATE_PLAYING;mp=st.getPosition();}
    if(t.isEmpty())t=name(activeCtrl.getPackageName());
   }
-  mediaTitle=t;mediaSub=s;mediaArt=art;mediaPlaying=play;
+  mediaTitle=t;mediaSub=s;mediaArt=art;mediaPlaying=play;mediaPos=mp;mediaDur=md;
   if(board!=null)board.invalidate();
  }
  void mediaSend(int idx){
@@ -428,8 +430,11 @@ public class Home extends Activity {
  int wall(){return pref.getInt("wall",pref.getInt("theme",0)==0?0:5+pref.getInt("theme",0));}
  Bitmap custom;
  boolean shown(String k){return pref.getBoolean(k,true);}
+ final String[] mediaModes={"Compact","Vertical","Horizontal"};
+ final String[] mediaBackdrops={"Liquid","Clear","Velvet","Mist"};
+ int mediaMode(){return pref.contains("mediaMode")?pref.getInt("mediaMode",2):(pref.getBoolean("mediaExpand",false)?1:0);}
+ int mediaBackdrop(){return pref.getInt("mediaBackdrop",0);}
  boolean cardSub(){return pref.getBoolean("subtitles",false);}
- boolean mediaBig(){return pref.getBoolean("mediaExpand",false);}
  void look(){
   showSheet("Personalise","Live preview · Back to return",new LiveMenu(){
    public List<String> items(){
@@ -438,7 +443,8 @@ public class Home extends Activity {
      "Glass theme   ·   "+styles[pref.getInt("glass",0)],
      "Clock, date & weather",
      "Media player   ·   "+(shown("media")?"On":"Off"),
-     "Media style   ·   "+(mediaBig()?"Expanded":"Compact"),
+     "Media style   ·   "+mediaModes[mediaMode()],
+     "Media backdrop   ·   "+mediaBackdrops[mediaBackdrop()],
      "Card subtitles   ·   "+(cardSub()?"On":"Off"),
      "Motion   ·   "+(shown("motion")?"On":"Off"));
    }
@@ -447,9 +453,10 @@ public class Home extends Activity {
     if(i==1){glassThemes();return;}
     if(i==2){widgets();return;}
     if(i==3){boolean on=!shown("media");pref.edit().putBoolean("media",on).apply();if(!on)mediaFocus=false;board.invalidate();r.run();return;}
-    if(i==4){pref.edit().putBoolean("mediaExpand",!mediaBig()).apply();board.invalidate();r.run();return;}
-    if(i==5){pref.edit().putBoolean("subtitles",!cardSub()).apply();board.invalidate();r.run();return;}
-    if(i==6){pref.edit().putBoolean("motion",!shown("motion")).apply();board.enter();r.run();}
+    if(i==4){pref.edit().putInt("mediaMode",(mediaMode()+1)%mediaModes.length).apply();board.invalidate();r.run();return;}
+    if(i==5){pref.edit().putInt("mediaBackdrop",(mediaBackdrop()+1)%mediaBackdrops.length).apply();board.invalidate();r.run();return;}
+    if(i==6){pref.edit().putBoolean("subtitles",!cardSub()).apply();board.invalidate();r.run();return;}
+    if(i==7){pref.edit().putBoolean("motion",!shown("motion")).apply();board.enter();r.run();}
    }
   },0,this::settingsCard);
  }
@@ -787,73 +794,57 @@ public class Home extends Activity {
     c.restore();
    }
    if(shown("media")){
-    if(mediaBig()){
-     float mw=292,mh=256,mx=640-mw/2,my=170;
-     box(mx,my+8,mw,mh,28,0x66000612);
-     box(mx,my,mw,mh,28,0xb810172b);
-     p.setShader(new RadialGradient(640,my+76,140,(accent()&0xffffff)|0x2a000000,0,Shader.TileMode.CLAMP));
-     box(mx,my,mw,mh,28,white);p.setShader(null);
-     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(mediaFocus?2.4f:1.3f);
-     box(mx,my,mw,mh,28,mediaFocus?white:0x3dffffff);
-     if(mediaFocus){p.setStrokeWidth(7);box(mx-3.5f,my-3.5f,mw+7,mh+7,31,0x33000000|(accent()&0xffffff));}
-     p.setStyle(Paint.Style.FILL);
-     float dx=640,dy=my+78,dr=58;
+    int mm=mediaMode(),mb=mediaBackdrop();
+    if(mm==2){
+     float mw=492,mh=166,mx=640-mw/2,my=252;
+     drawMediaBox(mx,my,mw,mh,28,mb);
      if(mediaPlaying){discAngle=(discAngle+1.4f)%360f;animating=true;}
-     c.save();c.translate(dx,dy);c.rotate(discAngle);
-     p.setColor(0xff090c14);c.drawCircle(0,0,dr,p);
+     drawTurntable(mx+84,my+mh/2,62);
+     String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"No active media"):mediaTitle;
+     p.setTextSize(21);p.setTypeface(Typeface.create("sans-serif-medium",0));
+     while(p.measureText(mt)>mw-206)mt=mt.substring(0,mt.length()-1);
+     if(mb==1)p.setShadowLayer(6,0,2,0xbb000000);
+     label(mt,mx+184,my+52,21,white,true);
+     if(!mediaSub.isEmpty()){
+      String ms=mediaSub;p.setTextSize(14);p.setTypeface(Typeface.DEFAULT);
+      while(p.measureText(ms)>mw-206)ms=ms.substring(0,ms.length()-1);
+      label(ms,mx+184,my+75,14,0xd8ebf2ff,false);
+     }
+     p.setShadowLayer(0,0,0,0);
+     box(mx+184,my+92,260,3.5f,2,0x33ffffff);
+     if(mediaDur>0&&mediaPos>0){
+      float pct=Math.min(1f,mediaPos/(float)mediaDur);
+      box(mx+184,my+92,Math.max(8,260*pct),3.5f,2,accent());
+     }
+     for(int b=0;b<3;b++)drawMediaBtn(mx+206+b*54,my+128,b,mediaFocus&&mediaBtn==b);
+    }else if(mm==1){
+     float mw=292,mh=252,mx=640-mw/2,my=172;
+     drawMediaBox(mx,my,mw,mh,28,mb);
+     if(mediaPlaying){discAngle=(discAngle+1.4f)%360f;animating=true;}
+     drawTurntable(640,my+74,58);
+     String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"No active media"):mediaTitle;
+     p.setTextSize(18.5f);p.setTypeface(Typeface.create("sans-serif-medium",0));
+     while(p.measureText(mt)>mw-40)mt=mt.substring(0,mt.length()-1);
+     if(mb==1)p.setShadowLayer(6,0,2,0xbb000000);
+     label(mt,640-p.measureText(mt)/2,my+160,18.5f,white,true);
+     if(!mediaSub.isEmpty()){
+      String ms=mediaSub;p.setTextSize(13);p.setTypeface(Typeface.DEFAULT);
+      while(p.measureText(ms)>mw-44)ms=ms.substring(0,ms.length()-1);
+      label(ms,640-p.measureText(ms)/2,my+180,13,0xd0dce6f8,false);
+     }
+     p.setShadowLayer(0,0,0,0);
+     for(int b=0;b<3;b++)drawMediaBtn(640+(b-1)*56,my+216,b,mediaFocus&&mediaBtn==b);
+    }else{
+     float mw=500,mh=54,mx=640-mw/2,my=372;
+     drawMediaBox(mx,my,mw,mh,27,mb);
+     float ax=mx+10,ay=my+9,as=36;
+     box(ax,ay,as,as,18,0x1affffff);
      if(mediaArt!=null){
       int aw=mediaArt.getWidth(),ah=mediaArt.getHeight();
       int side=(aw*3==ah*4)?Math.min(aw,(int)(ah*0.75f)):Math.min(aw,ah);
       Rect src=new Rect((aw-side)/2,(ah-side)/2,(aw+side)/2,(ah+side)/2);
-      c.save();Path clip=new Path();clip.addCircle(0,0,dr-6,Path.Direction.CW);c.clipPath(clip);
-      c.drawBitmap(mediaArt,src,new RectF(-(dr-6),-(dr-6),dr-6,dr-6),p);c.restore();
-     }else{
-      p.setShader(new LinearGradient(-dr,-dr,dr,dr,0xff2b3354,0xff151a2e,Shader.TileMode.CLAMP));
-      c.drawCircle(0,0,dr-10,p);p.setShader(null);
-      p.setColor(accent());c.drawCircle(-4,10,6.5f,p);c.drawRect(0,-16,4,10,p);c.drawRect(0,-16,14,-11,p);
-     }
-     p.setStyle(Paint.Style.STROKE);p.setColor(0x28ffffff);p.setStrokeWidth(1.1f);
-     c.drawCircle(0,0,dr-2,p);c.drawCircle(0,0,dr-6,p);c.drawCircle(0,0,dr-18,p);c.drawCircle(0,0,dr-32,p);
-     p.setStyle(Paint.Style.FILL);
-     p.setColor(0xff0c1220);c.drawCircle(0,0,12,p);
-     p.setStyle(Paint.Style.STROKE);p.setColor(0x88ffd281);p.setStrokeWidth(1.5f);c.drawCircle(0,0,12,p);
-     p.setStyle(Paint.Style.FILL);p.setColor(0xfff2f6fd);c.drawCircle(0,0,3.5f,p);
-     c.restore();
-     p.setShader(new LinearGradient(dx-dr,dy-dr,dx+dr,dy+dr,0x33ffffff,0x00ffffff,Shader.TileMode.CLAMP));
-     c.drawCircle(dx,dy,dr,p);p.setShader(null);
-     float px=dx+dr+16,py=my+26;
-     p.setColor(0xff232c44);c.drawCircle(px,py,8,p);
-     p.setStyle(Paint.Style.STROKE);p.setColor(0x88ffffff);p.setStrokeWidth(1.5f);c.drawCircle(px,py,8,p);
-     c.save();c.translate(px,py);c.rotate(mediaPlaying?26f:8f);
-     p.setColor(0xffd6e0f5);p.setStrokeWidth(3);c.drawLine(0,0,-8,54,p);
-     c.drawLine(-8,54,-20,72,p);
-     p.setStyle(Paint.Style.FILL);p.setColor(accent());box(-24,69,9,13,2,accent());
-     c.restore();
-     String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"No active media"):mediaTitle;
-     p.setTextSize(18.5f);p.setTypeface(Typeface.create("sans-serif-medium",0));
-     while(p.measureText(mt)>mw-40)mt=mt.substring(0,mt.length()-1);
-     label(mt,640-p.measureText(mt)/2,my+162,18.5f,white,true);
-     if(!mediaSub.isEmpty()){
-      String ms=mediaSub;p.setTextSize(13);p.setTypeface(Typeface.DEFAULT);
-      while(p.measureText(ms)>mw-44)ms=ms.substring(0,ms.length()-1);
-      label(ms,640-p.measureText(ms)/2,my+182,13,0xb8dce6f8,false);
-     }
-     for(int b=0;b<3;b++){
-      float bx=640+(b-1)*56,by=my+218;
-      drawMediaBtn(bx,by,b,mediaFocus&&mediaBtn==b);
-     }
-    }else{
-     float mw=500,mh=54,mx=640-mw/2,my=372;
-     box(mx,my,mw,mh,27,mediaFocus?0x66243358:0xa60e162a);
-     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(mediaFocus?2.2f:1.2f);
-     box(mx,my,mw,mh,27,mediaFocus?white:0x38ffffff);
-     if(mediaFocus){p.setStrokeWidth(6);box(mx-3,my-3,mw+6,mh+6,30,0x33000000|(accent()&0xffffff));}
-     p.setStyle(Paint.Style.FILL);
-     float ax=mx+10,ay=my+9,as=36;
-     box(ax,ay,as,as,18,0x1affffff);
-     if(mediaArt!=null){
       c.save();Path clip=new Path();clip.addRoundRect(ax,ay,ax+as,ay+as,18,18,Path.Direction.CW);c.clipPath(clip);
-      c.drawBitmap(mediaArt,null,new RectF(ax,ay,ax+as,ay+as),p);c.restore();
+      c.drawBitmap(mediaArt,src,new RectF(ax,ay,ax+as,ay+as),p);c.restore();
      }else{
       p.setColor(mediaPlaying?accent():0xffb8c5dc);
       c.drawCircle(mx+24,my+32,4.5f,p);c.drawRect(mx+27,my+17,mx+30,my+32,p);c.drawRect(mx+27,my+17,mx+35,my+21,p);
@@ -861,16 +852,15 @@ public class Home extends Activity {
      String mt=mediaTitle.isEmpty()?(mediaPlaying?"Music playing":"Media"):mediaTitle;
      p.setTextSize(15.5f);p.setTypeface(Typeface.create("sans-serif-medium",0));
      while(p.measureText(mt)>270)mt=mt.substring(0,mt.length()-1);
+     if(mb==1)p.setShadowLayer(5,0,1.5f,0xbb000000);
      label(mt,mx+56,mediaSub.isEmpty()?my+32:my+24,15.5f,white,true);
      if(!mediaSub.isEmpty()){
       String ms=mediaSub;p.setTextSize(12);p.setTypeface(Typeface.DEFAULT);
       while(p.measureText(ms)>270)ms=ms.substring(0,ms.length()-1);
-      label(ms,mx+56,my+42,12,0xa8dce6f8,false);
+      label(ms,mx+56,my+42,12,0xc0dce6f8,false);
      }
-     for(int b=0;b<3;b++){
-      float bx=mx+mw-128+b*46,by=my+27;
-      drawMediaBtn(bx,by,b,mediaFocus&&mediaBtn==b);
-     }
+     p.setShadowLayer(0,0,0,0);
+     for(int b=0;b<3;b++)drawMediaBtn(mx+mw-128+b*46,my+27,b,mediaFocus&&mediaBtn==b);
     }
    }
    float sx=1072,sy=634,sw=136,sh=44,sf=(!mediaFocus&&pos==pins.size())?slide:(!mediaFocus&&previous==pins.size())?1-slide:0;
@@ -889,6 +879,57 @@ public class Home extends Activity {
    if(animating)postInvalidateOnAnimation();
    c=null;
    removeCallbacks(tick);if(hasWindowFocus())postDelayed(tick,60000-System.currentTimeMillis()%60000);
+  }
+  void drawMediaBox(float mx,float my,float mw,float mh,float r,int mb){
+   if(mb==1)return;
+   if(mb==0){
+    box(mx,my+8,mw,mh,r,0x44000814);
+    p.setShader(new LinearGradient(mx,my,mx+mw,my+mh,new int[]{0x29ffffff,0x14d2e6ff,0x0dffffff},null,Shader.TileMode.CLAMP));
+    box(mx,my,mw,mh,r,0xffffffff);p.setShader(null);
+    box(mx,my,mw,mh,r,0x380a1224);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(mediaFocus?2f:1.2f);
+    p.setShader(new LinearGradient(mx,my,mx+mw,my+mh,new int[]{mediaFocus?0xd9ffffff:0x75ffffff,0x29ffffff,0x47ffffff},null,Shader.TileMode.CLAMP));
+    box(mx,my,mw,mh,r,0xffffffff);p.setShader(null);
+   }else{
+    int bg=mb==2?0xb310172b:0x52182442;
+    box(mx,my+6,mw,mh,r,0x44000612);
+    box(mx,my,mw,mh,r,bg);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(mediaFocus?2.2f:1.2f);
+    box(mx,my,mw,mh,r,mediaFocus?0xffffffff:0x3dffffff);
+   }
+   if(mediaFocus){p.setStrokeWidth(6);box(mx-3,my-3,mw+6,mh+6,r+3,0x33000000|(accent()&0xffffff));}
+   p.setStyle(Paint.Style.FILL);
+  }
+  void drawTurntable(float dx,float dy,float dr){
+   p.setColor(0x60000000);c.drawCircle(dx,dy+6,dr+2,p);
+   c.save();c.translate(dx,dy);c.rotate(discAngle);
+   p.setColor(0xff090c14);c.drawCircle(0,0,dr,p);
+   if(mediaArt!=null){
+    int aw=mediaArt.getWidth(),ah=mediaArt.getHeight();
+    int side=(aw*3==ah*4)?Math.min(aw,(int)(ah*0.75f)):Math.min(aw,ah);
+    Rect src=new Rect((aw-side)/2,(ah-side)/2,(aw+side)/2,(ah+side)/2);
+    c.save();Path clip=new Path();clip.addCircle(0,0,dr-7,Path.Direction.CW);c.clipPath(clip);
+    c.drawBitmap(mediaArt,src,new RectF(-(dr-7),-(dr-7),dr-7,dr-7),p);c.restore();
+   }else{
+    p.setShader(new LinearGradient(-dr,-dr,dr,dr,0xff2b3354,0xff151a2e,Shader.TileMode.CLAMP));
+    c.drawCircle(0,0,dr-7,p);p.setShader(null);
+    p.setColor(accent());c.drawCircle(-4,10,6.5f,p);c.drawRect(0,-16,4,10,p);c.drawRect(0,-16,14,-11,p);
+   }
+   p.setStyle(Paint.Style.STROKE);p.setColor(0x33ffffff);p.setStrokeWidth(1.2f);
+   c.drawCircle(0,0,dr-2,p);c.drawCircle(0,0,dr-6,p);c.drawCircle(0,0,dr-24,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(0xff0e1424);c.drawCircle(0,0,13,p);
+   p.setStyle(Paint.Style.STROKE);p.setColor(0xb0ffd281);p.setStrokeWidth(1.4f);c.drawCircle(0,0,13,p);
+   p.setStyle(Paint.Style.FILL);p.setColor(0xfff2f6fd);c.drawCircle(0,0,3.8f,p);
+   c.restore();
+   p.setShader(new LinearGradient(dx-dr,dy-dr,dx+dr,dy+dr,0x36ffffff,0x00ffffff,Shader.TileMode.CLAMP));
+   c.drawCircle(dx,dy,dr,p);p.setShader(null);
+   float px=dx+dr+15,py=dy-dr+14;
+   p.setColor(0xe6232c44);c.drawCircle(px,py,7.5f,p);
+   p.setStyle(Paint.Style.STROKE);p.setColor(0x99ffffff);p.setStrokeWidth(1.3f);c.drawCircle(px,py,7.5f,p);
+   c.save();c.translate(px,py);c.rotate(mediaPlaying?25f:8f);
+   p.setColor(0xffeef4ff);p.setStrokeWidth(2.8f);c.drawLine(0,0,-8,62,p);c.drawLine(-8,62,-19,84,p);
+   p.setStyle(Paint.Style.FILL);box(-24,80,8.5f,12.5f,2,accent());
+   c.restore();
   }
   void drawMediaBtn(float bx,float by,int b,boolean bf){
    int white=0xffffffff;
