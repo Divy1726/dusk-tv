@@ -1,4 +1,4 @@
-.gradle/
+**/.gradle/
 .idea/
 **/build/
 *.iml
@@ -14,5 +14,6 @@ secrets.properties
 *.log
 *.idsig
 *.apk
+*.wgt
 !apk/DuskTV-*.apk
 !apk/DuskHome-*.apk
