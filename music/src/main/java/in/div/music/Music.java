@@ -24,9 +24,9 @@ public class Music extends Activity {
  static final String[] TABS={"Search","Trending","Playlists","Favourites","Recent"};
  static final String[] QUERIES={"","Top Hindi English Songs 2026","","",""};
  static final String DEFAULT_PLAYLIST="https://music.youtube.com/playlist?list=PLw7X2nTQL4BEMkcoIK2pMk423_3mQwZMH";
- static final int[] ACCENTS={0xff76ecd1,0xffffbc8d,0xffc3afff,0xff91ccff};
- static final String[] THEMES={"Lagoon","Sunset","Iris","Glacier"};
- static final int WARM=0xffffd281, CREAM=0xfff8fafc, SOFT=0xffcbd5e1, DIM=0xff94a3b8, INK=0xff0b101d;
+ static final int[] ACCENTS={0xffe2e8f0,0xff76ecd1,0xffffbc8d,0xffc3afff,0xff91ccff};
+ static final String[] THEMES={"Silver","Lagoon","Sunset","Iris","Glacier"};
+ static final int WARM=0xffcbd5e1, CREAM=0xfff8fafc, SOFT=0xffcbd5e1, DIM=0xff94a3b8, INK=0xff0b101d;
 
  static class Track {
   String id,title,artist,duration,thumb;
@@ -830,10 +830,10 @@ public class Music extends Activity {
   }
   protected void onDraw(Canvas cv){
    cv.scale(getWidth()/1280f,getHeight()/720f);
-   int ac=accent();
-   p.setShader(new LinearGradient(0,0,0,720,0xff0e1322,0xff060810,Shader.TileMode.CLAMP));
+   int ac=accent();boolean silver=theme==0;
+   p.setShader(new LinearGradient(0,0,0,720,silver?0xff181c24:0xff0e1322,silver?0xff0c0e14:0xff060810,Shader.TileMode.CLAMP));
    cv.drawRect(0,0,1280,720,p);p.setShader(null);
-   p.setShader(new RadialGradient(1030,170,680,(ac&0xffffff)|0x24000000,0,Shader.TileMode.CLAMP));
+   p.setShader(new RadialGradient(1030,170,680,silver?0x18ffffff:((ac&0xffffff)|0x24000000),0,Shader.TileMode.CLAMP));
    cv.drawRect(0,0,1280,720,p);p.setShader(null);
 
    box(cv,0,0,256,720,0,0x55060912);
@@ -904,8 +904,8 @@ public class Music extends Activity {
    }
 
    // Right Frosted Midnight Glass Turntable Card
-   box(cv,816,104,424,514,26,0x66121828);
-   p.setShader(new RadialGradient(1028,234,190,(ac&0xffffff)|0x24000000,0,Shader.TileMode.CLAMP));
+   box(cv,816,104,424,514,26,silver?0x771b202c:0x66121828);
+   p.setShader(new RadialGradient(1028,234,190,silver?0x16ffffff:((ac&0xffffff)|0x24000000),0,Shader.TileMode.CLAMP));
    box(cv,816,104,424,514,26,CREAM);p.setShader(null);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(playerFocus?2.2f:1.4f);box(cv,816,104,424,514,26,playerFocus?ac:0x2effffff);p.setStyle(Paint.Style.FILL);
    float dx=1028,dy=234,dr=98;
@@ -1001,10 +1001,10 @@ public class Music extends Activity {
   }
   String fmt(int s){return (s/60)+":"+(s%60<10?"0":"")+(s%60);}
   void drawAmbient(Canvas cv,PlayerService ps,Track now,boolean playing){
-   int ac=accent();
-   p.setShader(new LinearGradient(0,0,0,720,0xff0e1322,0xff060810,Shader.TileMode.CLAMP));
+   int ac=accent();boolean silver=theme==0;
+   p.setShader(new LinearGradient(0,0,0,720,silver?0xff181c24:0xff0e1322,silver?0xff090b10:0xff060810,Shader.TileMode.CLAMP));
    cv.drawRect(0,0,1280,720,p);p.setShader(null);
-   p.setShader(new RadialGradient(640,260,520,(ac&0xffffff)|0x26000000,0,Shader.TileMode.CLAMP));
+   p.setShader(new RadialGradient(640,260,520,silver?0x22ffffff:((ac&0xffffff)|0x26000000),0,Shader.TileMode.CLAMP));
    cv.drawRect(0,0,1280,720,p);p.setShader(null);
    float dx=640,dy=262,dr=146;
    if(playing){spin=(spin+1.1f)%360f;postInvalidateOnAnimation();}
